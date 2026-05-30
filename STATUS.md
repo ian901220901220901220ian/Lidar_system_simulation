@@ -1,7 +1,7 @@
 # STATUS.md — 專案進度快照
 
 > 新對話續接方式:先讀 `CLAUDE.md`(規格)+ 本檔(進度)即可無痛接手。
-> 本檔在每個階段結束時更新。最後更新:階段一 step 5(histogram + ground_truth)完成。
+> 本檔在每個階段結束時更新。最後更新:階段一 step 6(scenes)完成。
 
 ---
 
@@ -17,8 +17,11 @@
 | `simulator/spad_model.py` | ✅ | temporal profile + 空間 blooming PSF + inhomogeneous Poisson first-photon trigger + non-paralyzable dead-time(滑動視窗遮蔽)+ Geiger 飽和 + Poisson 雜訊。`simulate_histogram()`。checkpoint 含**永久 walk-error 診斷** |
 | `simulator/ground_truth.py` | ✅ | `GroundTruth` dataclass(§6.4 全欄位)+ `build_ground_truth()`。含 mixed-pixel(子光線跨 ≥2 物體)、2-layer 結構、`is_glare_affected`(HR + 水平 halo,binary_dilation) |
 | `simulator/histogram.py` | ✅ | **`Simulator` 總指揮**:`run(scene)` 串 geometry→optics→spad(+可選 GT),回傳 `SimulationResult`。spad 已含累積,不重複造輪子 |
+| `simulator/scenes.py` | ✅ | S1~S6 場景:靜態 builder(s1/s2/s3)+ 掃描 generator(s5 橫向/s6 縱向)+ `iter_benchmark_scenes()`(展開 68 case,S4 用 config_override 改 ambient)。材質 preset HR_SIGN/HR_CONE/MEDIUM/WALL |
 
-**尚未開始**:`scenes.py`、`tests/`、所有 `algorithms/`、`training/`、`evaluation/`。
+**尚未開始**:`tests/`、所有 `algorithms/`、`training/`、`evaluation/`。
+
+**benchmark case 數**:68(3 靜態 + 7 S4 ambient + 50 S5 橫向 + 8 S6 縱向)。
 
 ---
 
@@ -54,6 +57,9 @@
 
 ## 5. 下一步
 
-階段一 step 6:`simulator/scenes.py`(S1~S6 共 6 個預定義測試場景,§7)。
-之後 step 7 `tests/`(物理驗證,正式 pytest + §6.2 walk-error 校正 optics_constant)。
-階段一完成後即可進階段二:`algorithms/base.py` → B1 → OURS → ...
+階段一 step 7(最後一步):`tests/`(物理驗證,正式 pytest)+ §6.2 walk-error 校正 `optics_constant`。
+重點測試:test_optics(角度依存)、test_spad_model(walk error 1-3cm、pile-up、飽和上限)。
+階段一完成後即進階段二:`algorithms/base.py` → B1 → OURS → B2 → B3 → B4。
+
+S5/S6 已知:5m 處 1px≈2cm,故 S5 d≤2cm 接近單像素極限(預期不可解析);
+S6 前景小方塊(0.3m)嵌後景大方塊(0.7m),邊界形成深度雙回波。
