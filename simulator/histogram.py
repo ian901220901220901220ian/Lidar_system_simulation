@@ -1,0 +1,125 @@
+# -*- coding: utf-8 -*-
+"""
+histogram.py — Forward model 總指揮 (Simulator)
+
+把整條 forward model 串起來,提供單一入口:
+    Scene --geometry--> RaycastResult --optics--> received --spad--> histogram[H,W,T]
+
+spad_model 已負責「累積 N_pulses 成 per-pixel histogram」,本模組不重複造輪子,
+而是做 orchestration + 結果打包 (含可選的 ground truth)。
+
+用法:
+    sim = Simulator(SYSTEM_CONFIG, OPTICS_CONFIG)
+    result = sim.run(scene, with_ground_truth=True)
+    histogram = result.histogram          # (H, W, T) int
+    gt = result.ground_truth              # GroundTruth or None
+"""
+
+from dataclasses import dataclass
+from typing import Optional
+import numpy as np
+
+from .geometry import make_intrinsics, raycast_scene, RaycastResult, Intrinsics
+from .optics import compute_received_photons
+from .spad_model import simulate_histogram
+from .ground_truth import build_ground_truth, GroundTruth
+from .scene import Scene
+
+
+@dataclass
+class SimulationResult:
+    """一次 forward model 模擬的完整輸出打包。"""
+    histogram: np.ndarray                  # (H, W, T) int32,含 Poisson 雜訊
+    expected: Optional[np.ndarray]         # (H, W, T) float,無雜訊期望 (return_clean 時)
+    raycast: RaycastResult                 # 幾何中間結果
+    received: np.ndarray                   # (H, W, R) optics 返回光子數
+    ground_truth: Optional[GroundTruth]    # GT (with_ground_truth=True 時)
+    scene: Scene
+
+
+class Simulator:
+    """LiDAR forward model 模擬器。可重複用於多場景 (內參只算一次)。"""
+
+    def __init__(self, config, optics_config):
+        self.config = config
+        self.optics_config = optics_config
+        self.intr: Intrinsics = make_intrinsics(config)
+
+    def run(self, scene: Scene, rng=None, with_ground_truth: bool = True,
+            return_clean: bool = True, debug: bool = False) -> SimulationResult:
+        """
+        對單一場景跑完整 forward model。
+
+        參數:
+            scene             : Scene
+            rng               : np.random.RandomState;None 則由 config 種子建立
+            with_ground_truth : 是否一併計算 GroundTruth
+            return_clean      : 是否回傳無雜訊期望 histogram
+            debug             : 透傳到各模組印 checkpoint 統計
+        """
+        if rng is None:
+            rng = np.random.RandomState(self.config['random_seed'])
+
+        rc = raycast_scene(scene, self.config, self.intr, debug=debug)
+        received = compute_received_photons(rc, scene, self.config, self.optics_config, debug=debug)
+        hist, expected = simulate_histogram(rc, received, self.config, rng=rng,
+                                            debug=debug, return_clean=True)
+        gt = build_ground_truth(scene, rc, self.config) if with_ground_truth else None
+
+        return SimulationResult(
+            histogram=hist,
+            expected=expected if return_clean else None,
+            raycast=rc,
+            received=received,
+            ground_truth=gt,
+            scene=scene,
+        )
+
+
+if __name__ == "__main__":
+    # ---- Debug checkpoint: full pipeline via Simulator on an HR-edge scene ----
+    import os
+    import sys
+    sys.path.insert(0, "..")
+    from config import SYSTEM_CONFIG, OPTICS_CONFIG, get_debug_dir
+    from simulator.scene import Scene, Background, make_box
+
+    scene = Scene(name="debug_sim",
+                  background=Background(z_m=SYSTEM_CONFIG['background_z_m'], rho_diffuse=0.5, roughness=0.5))
+    scene.add(make_box(1, center=[0.0, 0.0, 5.0], size_xyz=[0.5, 0.5, 0.5],
+                       rho_specular=0.6, rho_diffuse=0.35, roughness=0.08, name="HR_cube"))
+
+    sim = Simulator(SYSTEM_CONFIG, OPTICS_CONFIG)
+    result = sim.run(scene, with_ground_truth=True, debug=False)
+
+    print("[histogram.py checkpoint] Simulator.run")
+    print(f"  histogram shape : {result.histogram.shape} dtype={result.histogram.dtype}")
+    print(f"  received shape  : {result.received.shape}")
+    print(f"  GT             : {result.ground_truth.summary()}")
+    print(f"  hist peak count : max={result.histogram.max()} mean_per_px="
+          f"{result.histogram.max(axis=-1).mean():.1f}")
+
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        debug_dir = get_debug_dir("histogram")
+        intensity = result.histogram.sum(axis=-1)
+        argmax_depth_bin = result.histogram.argmax(axis=-1)
+        fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+        im0 = axes[0].imshow(np.log1p(intensity), cmap="inferno")
+        axes[0].set_title("sensor intensity = sum_T hist (log)")
+        fig.colorbar(im0, ax=axes[0], fraction=0.046, pad=0.04)
+        im1 = axes[1].imshow(argmax_depth_bin, cmap="viridis")
+        axes[1].set_title("naive argmax depth bin (shows pile-up/blooming)")
+        fig.colorbar(im1, ax=axes[1], fraction=0.046, pad=0.04)
+        im2 = axes[2].imshow(result.ground_truth.true_distance, cmap="viridis")
+        axes[2].set_title("GT true_distance (m)")
+        fig.colorbar(im2, ax=axes[2], fraction=0.046, pad=0.04)
+        out = os.path.join(debug_dir, "debug_simulator_pipeline.png")
+        plt.tight_layout()
+        plt.savefig(out, dpi=120, bbox_inches="tight")
+        plt.close(fig)
+        print(f"  saved pipeline overview -> {out}")
+    except Exception as e:
+        print(f"  [warn] figure not saved: {e}")

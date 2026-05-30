@@ -1,7 +1,7 @@
 # STATUS.md — 專案進度快照
 
 > 新對話續接方式:先讀 `CLAUDE.md`(規格)+ 本檔(進度)即可無痛接手。
-> 本檔在每個階段結束時更新。最後更新:階段一 step 4(spad_model)完成。
+> 本檔在每個階段結束時更新。最後更新:階段一 step 5(histogram + ground_truth)完成。
 
 ---
 
@@ -15,8 +15,10 @@
 | `simulator/geometry.py` | ✅ | 針孔內參、2×2 子光線、1D 高斯 beam profile、平面/方塊/圓柱解析 intersection(向量化)、`RaycastResult`(含 `cos_incidence()`/`nearest_depth_map()`) |
 | `simulator/optics.py` | ✅ | **Lambertian + Cook-Torrance**(Beckmann D × Smith-Schlick G × Fresnel F),`compute_received_photons()`,角度掃描驗證圖 |
 | `simulator/spad_model.py` | ✅ | temporal profile + 空間 blooming PSF + inhomogeneous Poisson first-photon trigger + non-paralyzable dead-time(滑動視窗遮蔽)+ Geiger 飽和 + Poisson 雜訊。`simulate_histogram()`。checkpoint 含**永久 walk-error 診斷** |
+| `simulator/ground_truth.py` | ✅ | `GroundTruth` dataclass(§6.4 全欄位)+ `build_ground_truth()`。含 mixed-pixel(子光線跨 ≥2 物體)、2-layer 結構、`is_glare_affected`(HR + 水平 halo,binary_dilation) |
+| `simulator/histogram.py` | ✅ | **`Simulator` 總指揮**:`run(scene)` 串 geometry→optics→spad(+可選 GT),回傳 `SimulationResult`。spad 已含累積,不重複造輪子 |
 
-**尚未開始**:`histogram.py`、`ground_truth.py`、`scenes.py`、`tests/`、所有 `algorithms/`、`training/`、`evaluation/`。
+**尚未開始**:`scenes.py`、`tests/`、所有 `algorithms/`、`training/`、`evaluation/`。
 
 ---
 
@@ -38,19 +40,20 @@
 - ✅ **HR pile-up walk ≈ −85cm**(過飽和回波觸發在上升緣,naive B1 失敗證據)
 - ✅ **blooming ghost**:HR 邊緣外鄰近 pixel 出現「近距鬼影峰(強)+ 真背景峰(弱)」雙峰 → OURS 多重回波主戰場
 - ✅ Beckmann 角度掃描:roughness 越小鏡面波瓣越窄越高
+- ✅ **GT 結構正確**:mixed-pixel 落在 HR 邊緣輪廓、is_glare_affected 為「水平加寬」的 halo(line-scan)、naive argmax 深度圖 vs GT 對比清楚呈現 pile-up + blooming 鬼影
 
 ---
 
 ## 4. 已知議題 / TODO
 
 - ⚠️ **`OPTICS_CONFIG['optics_constant']=5e-3` 為暫定值**:決定 HR 飽和程度與 walk 量值。待 §6.2 正式驗證時用「Lambertian walk 1-3cm」基準精校(目前背景已達標,主要是確認 HR/中反射區間合理)。
-- 📌 `histogram.py` 規劃為「forward model 總指揮」:串 scene→geometry→optics→spad,提供 `Simulator.run(scene)` 一次產出 histogram(spad_model 已含累積,不重複造輪子)。
-- 📌 `ground_truth.py` 需由 scene+geometry 產生 GroundTruth dataclass(§6.4),含 is_glare_affected / mixed-pixel / layer_distances。
-- 📌 blooming PSF `psf_sigma_x_px=1.5` 之 15-20cm 橫向延伸(§6.2)尚未量化驗證。
+- 📌 blooming PSF `psf_sigma_x_px=1.5` 之 15-20cm 橫向延伸(§6.2)尚未量化驗證(待 tests/scenes 完成後)。
+- 📌 GT 的 `true_distance` 取「最近表面 (foreground)」;mixed-pixel 的背景層另存 `layer_distances[...,1]`,供 background-recall metric 使用。
 
 ---
 
 ## 5. 下一步
 
-階段一 step 5:`simulator/histogram.py`(Simulator 總指揮)+ `simulator/ground_truth.py`。
-之後 step 6 `scenes.py`(6 個場景)、step 7 `tests/`(物理驗證,正式 pytest + §6.2 校正)。
+階段一 step 6:`simulator/scenes.py`(S1~S6 共 6 個預定義測試場景,§7)。
+之後 step 7 `tests/`(物理驗證,正式 pytest + §6.2 walk-error 校正 optics_constant)。
+階段一完成後即可進階段二:`algorithms/base.py` → B1 → OURS → ...
