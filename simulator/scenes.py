@@ -17,7 +17,7 @@ scenes.py — 6 個預定義測試場景 (CLAUDE.md §7)
   MEDIUM   rho=0.40 (人體柱等漫反射物)
 """
 
-from .scene import Scene, Background, make_box, make_cylinder, make_plane
+from .scene import Scene, Background, ObjectType, make_box, make_cylinder, make_plane
 
 # --- 材質 preset (展開成 make_* 的 kwargs) ---
 HR_SIGN = dict(rho_specular=0.60, rho_diffuse=0.35, roughness=0.08)   # rho 0.95
@@ -145,6 +145,52 @@ def iter_benchmark_scenes(config):
         yield f"s6_dR{dR}", s6_range_resolution(config, dR), {}
 
 
+def draw_topdown_schematic(ax, scene: Scene, config):
+    """
+    在 ax 上畫場景的俯視示意圖 (X-Z 平面,bird's-eye)。
+    感測器在原點看 +Z;畫出 FOV cone、背景牆、各物體 (HR 紅 / 非 HR 藍)。
+    供與教授討論的場景說明圖用。
+    """
+    import numpy as np
+    from matplotlib.patches import Rectangle, Circle
+
+    half = np.deg2rad(config['fov_x_deg'] / 2.0)
+    bz = scene.background.z_m
+    zmax = bz + 1.0
+
+    # FOV cone (虛線) + 感測器
+    ax.plot([0, zmax * np.tan(half)], [0, zmax], 'k--', lw=0.8, alpha=0.5)
+    ax.plot([0, -zmax * np.tan(half)], [0, zmax], 'k--', lw=0.8, alpha=0.5)
+    ax.plot(0, 0, 'k^', markersize=11)
+    ax.annotate("LiDAR", (0, 0), textcoords="offset points", xytext=(6, -10), fontsize=8)
+
+    # 背景牆
+    wh = bz * np.tan(half)
+    ax.plot([-wh, wh], [bz, bz], color='gray', lw=4, alpha=0.7)
+    ax.annotate(f"wall {bz:.0f}m", (wh, bz), textcoords="offset points", xytext=(-30, 4), fontsize=7, color='gray')
+
+    for o in scene.objects:
+        x, _y, z = o.position
+        color = 'crimson' if o.is_hr else 'tab:blue'
+        if o.obj_type == ObjectType.BOX:
+            w, d = o.size[0], o.size[2]
+            ax.add_patch(Rectangle((x - w / 2, z - d / 2), w, max(d, 0.08), color=color, alpha=0.85))
+        elif o.obj_type == ObjectType.CYLINDER:
+            ax.add_patch(Circle((x, z), o.size[0], color=color, alpha=0.85))
+        elif o.obj_type == ObjectType.PLANE:
+            w = o.size[0]
+            ax.plot([x - w / 2, x + w / 2], [z, z], color=color, lw=5, solid_capstyle='butt')
+        ax.annotate(f"{o.name}\n{z:.1f}m rho={o.rho_total:.2f}", (x, z),
+                    textcoords="offset points", xytext=(4, 6), fontsize=6.5)
+
+    ax.set_xlim(-wh * 1.05, wh * 1.05)
+    ax.set_ylim(0, zmax)
+    ax.set_xlabel("X lateral (m)")
+    ax.set_ylabel("Z range (m)")
+    ax.set_title(scene.name, fontsize=9)
+    ax.grid(True, ls=':', alpha=0.4)
+
+
 if __name__ == "__main__":
     # ---- Debug checkpoint: 渲染代表性場景的 GT 深度圖 montage ----
     import os
@@ -187,5 +233,24 @@ if __name__ == "__main__":
         plt.savefig(out, dpi=110, bbox_inches="tight")
         plt.close(fig)
         print(f"  saved scene montage -> {out}")
+
+        # 俯視示意圖 (X-Z 平面) — 給教授討論的場景說明圖
+        from config import get_figures_dir
+        schem_cases = [
+            s2_single_hr(SYSTEM_CONFIG),
+            s3_multi_object(SYSTEM_CONFIG),
+            s5_lateral_resolution(SYSTEM_CONFIG, 5.0, 10),
+            s6_range_resolution(SYSTEM_CONFIG, 1.0),
+        ]
+        fig2, axes2 = plt.subplots(2, 2, figsize=(13, 11))
+        for ax, sc in zip(axes2.ravel(), schem_cases):
+            draw_topdown_schematic(ax, sc, SYSTEM_CONFIG)
+        fig2.suptitle("Scene top-down schematic (X-Z plane)  |  red = HR (rho>0.7), blue = non-HR",
+                      fontsize=11)
+        out2 = os.path.join(get_figures_dir(), "scenes_topdown_schematic.png")
+        plt.tight_layout()
+        plt.savefig(out2, dpi=120, bbox_inches="tight")
+        plt.close(fig2)
+        print(f"  saved topdown schematic -> {out2}")
     except Exception as e:
         print(f"  [warn] figure not saved: {e}")
