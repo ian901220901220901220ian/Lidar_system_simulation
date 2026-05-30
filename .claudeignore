@@ -1,0 +1,7 @@
+# 不載入這些路徑以降低每次對話的 base context 成本
+results/
+data/
+__pycache__/
+*.pyc
+training/checkpoints/
+.git/
