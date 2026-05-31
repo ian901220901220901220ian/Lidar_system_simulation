@@ -50,6 +50,15 @@ def _fov_half_width_m(config, distance_m):
     return distance_m * np.tan(np.deg2rad(config['fov_x_deg'] / 2.0))
 
 
+def _grid_break_offset_m(config, distance_m):
+    """~0.5px lateral offset so a centered object's edges straddle pixel boundaries
+    (-> mixed pixels). Perfect grid alignment (x=0, even W) puts edges exactly on
+    boundaries and yields 0 mixed pixels, which is an artifact; a sub-pixel offset is
+    both more realistic and needed for the mixed-pixel metric."""
+    fx = (config['W'] / 2.0) / np.tan(np.deg2rad(config['fov_x_deg'] / 2.0))
+    return 0.5 * distance_m / fx
+
+
 def _background(config):
     """Build the default background wall from config."""
     return Background(z_m=config['background_z_m'],
@@ -70,7 +79,8 @@ def s2_single_hr(config) -> Scene:
     """S2: background wall + an HR box at 5m (baseline glare scene)."""
     sc = Scene(name="s2_single_hr", background=_background(config))
     w = _size_for_px(config, 30, 5.0)    # ~30px wide at 5m
-    sc.add(make_box(1, center=[0.0, 0.0, 5.0], size_xyz=[w, w, 0.5],
+    ox = _grid_break_offset_m(config, 5.0)   # avoid perfect grid alignment -> get mixed-pixel edges
+    sc.add(make_box(1, center=[ox, 0.0, 5.0], size_xyz=[w, w, 0.5],
                     name="HR_cube", **HR_SIGN))
     return sc
 
@@ -126,13 +136,14 @@ def s6_range_resolution(config, delta_r_m, foreground_m=S6_FOREGROUND_M) -> Scen
     """
     sc = Scene(name=f"s6_dR{delta_r_m}", background=_background(config))
     back_z = foreground_m + delta_r_m
+    ox = _grid_break_offset_m(config, foreground_m)   # same x for both -> co-axial, but off grid
     # front box ~24px (partial occlusion); depth gap dR not scaled
     wf = _size_for_px(config, 24, foreground_m)
-    sc.add(make_box(1, center=[0.0, 0.0, foreground_m], size_xyz=[wf, wf, 0.1],
+    sc.add(make_box(1, center=[ox, 0.0, foreground_m], size_xyz=[wf, wf, 0.1],
                     name="front_box", **HR_SIGN))
     # back box ~36px (wider projection, edges exposed -> depth mixed pixels)
     wb = _size_for_px(config, 36, back_z)
-    sc.add(make_box(2, center=[0.0, 0.0, back_z], size_xyz=[wb, wb, 0.1],
+    sc.add(make_box(2, center=[ox, 0.0, back_z], size_xyz=[wb, wb, 0.1],
                     name="back_box", **HR_SIGN))
     return sc
 
