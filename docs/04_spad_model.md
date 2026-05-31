@@ -40,17 +40,19 @@
 
 ![histograms](../results/debug/spad/debug_spad_histograms.png)
 
+（optics_constant=1e-3 校正後）
+
 | pixel | 現象 | walk（clean CoM vs 幾何真值） |
 |---|---|---|
-| 背景 15m（弱 Lambertian） | 正常回波 | **+0.1cm** ✅ 達標 1–3cm |
-| HR 中心 5m | pile-up | **−85cm**（naive B1 失敗證據） |
-| mixed/glare 邊緣 | blooming 鬼影 | 近距鬼影峰(強) + 真背景峰(弱) 雙峰 ← OURS 主戰場 |
+| 背景 15m（弱 Lambertian） | 正常回波 | **+1.5cm** ✅ 達標 1–3cm（10m 平牆 −1.8cm） |
+| HR 中心 5m | pile-up | **−64cm**（naive B1 失敗證據） |
+| mixed/glare 邊緣 | blooming 鬼影 | 近距鬼影峰(強) + 真背景峰(弱) 雙峰，naive 報 ~4.5m（真值 15m）← OURS 主戰場 |
 
-飽和上限 = N_pulses；count ≤ 10000 驗證通過。
+飽和上限 = N_pulses；count ≤ 10000 驗證通過。walk 隨距離/反射率變化（近物 1/R² 變亮→pile-up 加劇），校正細節見 `tools/calibrate_optics.py`。pytest:`tests/test_spad_model.py`。
 
 ## 單位約定
 - `ambient_kcps` 視為**已偵測**計數率（不再乘 PDP）；signal 才乘 PDP×FF。
 
 ## 待辦
-- `optics_constant` 絕對尺度精校（用背景 walk 1–3cm 基準）。
-- blooming PSF 的 15–20cm 橫向延伸（§6.2）量化驗證（step 7 + S2 場景）。
+- blooming PSF 的 15–20cm 橫向延伸（§6.2）量化驗證（待 evaluation/metrics 的 Blooming Width）。
+- ✅ `optics_constant` 已於 step 7 校正為 1e-3。

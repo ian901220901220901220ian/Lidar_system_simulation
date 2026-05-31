@@ -139,7 +139,7 @@ ALGORITHM_CONFIG = {
 #   geometric_term = peak_photons * beam_weight * (R_ref / R)^2   LiDAR 1/R² 衰減
 OPTICS_CONFIG = {
     'specular_shininess': 50.0,   # 鏡面波瓣指數 n,(cosθ)^n。n 越大波瓣越窄 (越接近理想鏡面/正向才強)
-    'optics_constant': 5e-3,      # 整體光學校正常數 C_opt (集總接收孔徑/π 等)。暫定值:使背景未飽和、HR 飽和;§6.2 walk-error 再精校
+    'optics_constant': 1e-3,      # 整體光學校正常數 C_opt。經 §6.2 校正:10m Lambertian walk≈-1.8cm、15m≈-2.0cm (Tontini 1-3cm);近距物因 1/R² 變亮 pile-up 較大 (真實行為)。見 tools/calibrate_optics.py
     'reference_distance_m': 1.0,  # 1/R² 的參考距離 R_ref (m),R 以此正規化避免數值過大/過小
 }
 

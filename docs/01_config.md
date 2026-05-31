@@ -31,7 +31,7 @@
 | 參數 | 預設 | 意義 |
 |---|---|---|
 | `specular_shininess` | 50 | （舊 Phong 用，現以 Cook-Torrance roughness 為主） |
-| `optics_constant` | 5e-3 | 整體光學校正常數 C_opt（**暫定**，§6.2 walk-error 精校） |
+| `optics_constant` | 1e-3 | 整體光學校正常數 C_opt（§6.2 校正:10m Lambertian walk≈−1.8cm） |
 | `reference_distance_m` | 1.0 | 1/R² 參考距離 R_ref |
 
 ## 演算法參數 ALGORITHM_CONFIG

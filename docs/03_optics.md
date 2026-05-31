@@ -64,5 +64,5 @@
 
 > 結論：HR 鏡面物體比漫反射背景亮數百倍，是**正常且必要**的眩光物理。
 
-## 待辦
-`optics_constant=5e-3` 為暫定絕對尺度；§6.2 用「Lambertian walk 1–3cm」基準精校。
+## 校正後
+`optics_constant=1e-3`（step 7 校正）：10m Lambertian walk −1.8cm、15m −2.0cm，符合 §6.2 的 1–3cm。校正工具 `tools/calibrate_optics.py`。

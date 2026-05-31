@@ -51,10 +51,11 @@
 
 | 驗證項 | 結果 | 圖 |
 |---|---|---|
-| 弱 Lambertian 背景 walk error | **+0.1cm**（達標 1–3cm） | `../results/debug/spad/debug_spad_histograms.png` |
-| HR pile-up walk | **−85cm**（naive 失敗證據） | 同上 |
+| 單目標 Lambertian walk error | **10m −1.8cm / 15m −2.0cm**（達標 1–3cm） | `../results/debug/spad/debug_spad_histograms.png` |
+| HR pile-up walk | **−64cm**（naive 失敗證據） | 同上 |
 | blooming 鬼影雙峰 | 近距鬼影 + 真背景兩峰 | 同上 |
 | Cook-Torrance 角度依存 | 鏡面隨角度崩塌、roughness 控制波瓣寬 | `../results/debug/optics/debug_optics_angle_sweep.png` |
 | GT 結構 | mixed-pixel 落在 HR 邊緣、glare halo 水平加寬 | `../results/debug/ground_truth/debug_ground_truth.png` |
 
-> 待辦：`optics_constant` 絕對尺度校正、blooming 15–20cm 橫向延伸量化（step 7）。
+> ✅ `optics_constant` 已校正（1e-3）。待辦：blooming 15–20cm 橫向延伸量化（evaluation 階段）。
+> 測試:`pytest tests/` 共 26 項全通過（geometry/optics/spad/ground_truth）。

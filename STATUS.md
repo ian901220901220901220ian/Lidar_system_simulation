@@ -2,7 +2,7 @@
 
 > 新對話續接方式:先讀 `CLAUDE.md`(規格)+ 本檔(進度)即可無痛接手。
 > 模組設計文件(給人讀/教授討論)在 `docs/`:README + 01_config ~ 06_scenes,每模組一份,含公式與驗證圖。
-> 本檔在每個階段結束時更新。最後更新:階段一 step 6(scenes)完成。
+> 本檔在每個階段結束時更新。最後更新:**階段一全部完成**(step 7 tests + 校正)。
 
 ---
 
@@ -19,10 +19,14 @@
 | `simulator/ground_truth.py` | ✅ | `GroundTruth` dataclass(§6.4 全欄位)+ `build_ground_truth()`。含 mixed-pixel(子光線跨 ≥2 物體)、2-layer 結構、`is_glare_affected`(HR + 水平 halo,binary_dilation) |
 | `simulator/histogram.py` | ✅ | **`Simulator` 總指揮**:`run(scene)` 串 geometry→optics→spad(+可選 GT),回傳 `SimulationResult`。spad 已含累積,不重複造輪子 |
 | `simulator/scenes.py` | ✅ | S1~S6 場景:靜態 builder(s1/s2/s3)+ 掃描 generator(s5 橫向/s6 縱向)+ `iter_benchmark_scenes()`(展開 68 case,S4 用 config_override 改 ambient)。材質 preset HR_SIGN/HR_CONE/MEDIUM/WALL |
+| `tools/calibrate_optics.py` | ✅ | optics_constant 校正工具(掃描 + 距離特性);定案 **optics_constant=1e-3** |
+| `tests/` (4 檔) | ✅ | test_geometry/optics/spad_model/ground_truth,**pytest 26 項全通過** |
+| `docs/` (7 檔) | ✅ | 各模組設計文件(給教授討論) |
 
-**尚未開始**:`tests/`、所有 `algorithms/`、`training/`、`evaluation/`。
+**尚未開始**:所有 `algorithms/`、`training/`、`evaluation/`。
 
 **benchmark case 數**:68(3 靜態 + 7 S4 ambient + 50 S5 橫向 + 8 S6 縱向)。
+**測試**:`pytest tests/ -q` → 26 passed。
 
 ---
 
@@ -40,8 +44,8 @@
 
 ## 3. 物理驗證現況(§6.2)
 
-- ✅ **弱 Lambertian 背景 walk error ≈ +0.1cm**(clean CoM,符合文獻 1-3cm)
-- ✅ **HR pile-up walk ≈ −85cm**(過飽和回波觸發在上升緣,naive B1 失敗證據)
+- ✅ **弱 Lambertian 背景 walk error:10m -1.8cm、15m -2.0cm**(clean CoM,符合文獻 1-3cm;optics_constant=1e-3 校正)
+- ✅ **HR pile-up walk ≈ −64cm**(過飽和回波觸發在上升緣,naive B1 失敗證據)
 - ✅ **blooming ghost**:HR 邊緣外鄰近 pixel 出現「近距鬼影峰(強)+ 真背景峰(弱)」雙峰 → OURS 多重回波主戰場
 - ✅ Beckmann 角度掃描:roughness 越小鏡面波瓣越窄越高
 - ✅ **GT 結構正確**:mixed-pixel 落在 HR 邊緣輪廓、is_glare_affected 為「水平加寬」的 halo(line-scan)、naive argmax 深度圖 vs GT 對比清楚呈現 pile-up + blooming 鬼影
@@ -56,11 +60,13 @@
 
 ---
 
-## 5. 下一步
+## 5. 下一步:階段二(演算法)
 
-階段一 step 7(最後一步):`tests/`(物理驗證,正式 pytest)+ §6.2 walk-error 校正 `optics_constant`。
-重點測試:test_optics(角度依存)、test_spad_model(walk error 1-3cm、pile-up、飽和上限)。
-階段一完成後即進階段二:`algorithms/base.py` → B1 → OURS → B2 → B3 → B4。
+**階段一(simulator)已全部完成並通過 26 項 pytest。** 進階段二,依 CLAUDE.md §11 順序:
+1. `algorithms/base.py`(AlgorithmBase 抽象類別、FrameResult、AlgorithmCategory)
+2. `algorithms/b1_strongest.py` + test(最簡單,先驗證演算法介面)
+3. `algorithms/ours.py` + test(主角,Stage 0-3 完整)
+4. `algorithms/b2_oscfar.py` → `b3_udf.py` → `b4_pointnet.py`
 
-S5/S6 已知:5m 處 1px≈2cm,故 S5 d≤2cm 接近單像素極限(預期不可解析);
+備忘:S5 在 5m 處 1px≈2cm,d≤2cm 接近單像素極限(預期不可解析);
 S6 前景小方塊(0.3m)嵌後景大方塊(0.7m),邊界形成深度雙回波。
