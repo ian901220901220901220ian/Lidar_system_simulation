@@ -2,7 +2,7 @@
 
 > 新對話續接方式:先讀 `CLAUDE.md`(規格)+ 本檔(進度)即可無痛接手。
 > 模組設計文件(給人讀/教授討論)在 `docs/`:README + 01_config ~ 06_scenes,每模組一份,含公式與驗證圖。
-> 本檔在每個階段結束時更新。最後更新:**階段一全部完成**(step 7 tests + 校正)。
+> 本檔在每個階段結束時更新。最後更新:**階段二進行中**(base + B1 + OURS 完成,40 pytest 全過)。
 
 ---
 
@@ -60,13 +60,28 @@
 
 ---
 
-## 5. 下一步:階段二(演算法)
+## 5. 階段二進度(演算法)
 
-**階段一(simulator)已全部完成並通過 26 項 pytest。** 進階段二,依 CLAUDE.md §11 順序:
-1. `algorithms/base.py`(AlgorithmBase 抽象類別、FrameResult、AlgorithmCategory)
-2. `algorithms/b1_strongest.py` + test(最簡單,先驗證演算法介面)
-3. `algorithms/ours.py` + test(主角,Stage 0-3 完整)
-4. `algorithms/b2_oscfar.py` → `b3_udf.py` → `b4_pointnet.py`
+| 檔案 | 狀態 | 說明 |
+|---|---|---|
+| `algorithms/base.py` | ✅ | AlgorithmBase / FrameResult / AlgorithmCategory,統一 I/O + run() 自動補 latency/flops |
+| `algorithms/b1_strongest.py` | ✅ | B1 naive argmax baseline + test (7 項) |
+| `algorithms/ours.py` | ✅ | OURS Stage 0-3 完整 + test (7 項機制驗證) |
+| `tools/inspect_blooming.py` | ✅ | 確認 y 方向無 bloom、同心圓=幾何 |
+| `tools/inspect_ours.py` | ✅ | OURS 中間量診斷 + K_sig sweep |
 
-備忘:S5 在 5m 處 1px≈2cm,d≤2cm 接近單像素極限(預期不可解析);
-S6 前景小方塊(0.3m)嵌後景大方塊(0.7m),邊界形成深度雙回波。
+**尚未開始**:`b2_oscfar` / `b3_udf` / `b4_pointnet`、`training/`、`evaluation/`。
+測試:`pytest tests/ -q` → **40 passed**。
+
+### OURS 現況與已知議題
+- ✅ 機制正確(乾淨雙回波單元測試:正確撈回背景)。
+- ✅ **K_sig 校正 4.0 → 1.5**(原 spec 4.0 在 optics_constant=1e-3 的 SNR 下幾乎偵測不到背景;見 `tools/inspect_ours.py`)。
+- ✅ 修正 Stage 1 兩個 bug:(a) `is_peak` 改 `>左 & >=右` 處理窄回波平頂;(b) 回波位置改用視窗內 raw argmax(平頂亦準)。
+- ✅ S2 上:glare halo RMSE **OURS 526cm < B1 796cm**(background recall 成立),且暗邊正確標 invalid(不像 B1 亂報)。
+- ⚠️ **待調(stage 4 ROC)**:halo 未 100% 撈回;邊緣混合像素可能過度撈回(該報前景卻報背景)→ 整體中央 RMSE OURS 135 略遜 B1 110。需 K_sig / delta_T / cond 條件的 ROC sweep,且應在中央照明區評估。
+
+### 跨模組發現
+- **水平高斯光束** 使左右各 ~9 欄 (18/128) beam<10% → 暗邊 SNR 低,所有演算法皆不可靠;評估須限定中央照明區 (beam>0.1)。**待使用者確認** 是否加寬 beam (gaussian_sigma_normalized) 或接受縮小有效 FOV。
+- **成像同心圓** = 背景 15/cos(θ) 幾何 + bin 量化,**非** blooming;y 方向 **無** bloom (line-scan 正確),x 方向 ±4px。
+
+備忘:S5 在 5m 處 1px≈2cm;S6 前景小方塊嵌後景大方塊邊界形成深度雙回波。

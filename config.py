@@ -93,7 +93,7 @@ SYSTEM_CONFIG = {
 ALGORITHM_CONFIG = {
     # --- OURS: Adaptive Glare Detection + Multi-Echo (主角) ---
     'ours': {
-        'K_sig': 4.0,            # noise floor 倍率,echo 有效門檻 = K_sig * noise_floor * cm_size (ROC sweep 後調整)
+        'K_sig': 1.5,            # noise floor 倍率 (原 spec 4.0;校正後降為 1.5 以偵測到較弱背景次峰,見 tools/inspect_ours.py)
         'cm_size': 5,            # Center-of-Mass 滑動視窗大小 (bins),Top-2 peak search 的積分窗寬
         'delta_T_bins': 2,       # 空間相關容差 (bins),~0.75m,判斷鄰居是否打在同一物體
         'zone_short_max_m': 10.0,# Stage 2 距離分區:近區上界 (m),< 此值用 I_sat = N_pulses >> 2
