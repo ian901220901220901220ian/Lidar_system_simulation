@@ -2,8 +2,11 @@
 
 > SPAD LiDAR 眩光偵測模擬 — 6 類測試場景（S1–S6），對應論文 §7 / §8。
 > 圖檔：
-> - 俯視示意圖（X-Z 平面）：`results/figures/scenes_topdown_schematic.png`
-> - GT 深度圖 montage：`results/debug/scenes/debug_scenes_gt_depth.png`
+> - 俯視示意圖（X-Z 平面）：`../results/figures/scenes_topdown_schematic.png`
+> - GT 深度圖 montage：`../results/debug/scenes/debug_scenes_gt_depth.png`
+
+![topdown schematic](../results/figures/scenes_topdown_schematic.png)
+![gt depth montage](../results/debug/scenes/debug_scenes_gt_depth.png)
 
 ---
 
