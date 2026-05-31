@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""inspect_ours.py — 診斷 OURS 在 S2 的各階段中間量,定位 glare recall 失敗原因。"""
+"""inspect_ours.py - Inspect OURS stage intermediates on S2 to locate glare-recall failures."""
 import numpy as np
 
 from config import SYSTEM_CONFIG, OPTICS_CONFIG, bin_to_meter, meter_to_bin
@@ -10,7 +10,7 @@ from algorithms.ours import OursAdaptiveGlare
 
 
 def sweep_ksig():
-    """掃描 K_sig:找能偵測背景 + 撈回 glare 的值。"""
+    """Sweep K_sig: find a value that detects background AND recovers glare."""
     cfg = SYSTEM_CONFIG
     sim = Simulator(cfg, OPTICS_CONFIG)
     res = sim.run(s2_single_hr(cfg), with_ground_truth=True)
@@ -52,14 +52,14 @@ def main():
     print(f"  valid(has_peak1)={int(fr.valid_mask.sum())}  glare_flag={int(fr.glare_flag.sum())}")
     print(f"  cond_A={int(ex['cond_A'].sum())} cond_B={int(ex['cond_B'].sum())} cond_C={int(ex['cond_C'].sum())}")
 
-    # 一個 pure background 中央 pixel
+    # a pure background center pixel
     by, bx = 64, 30
     print(f"\n  pure-bg pixel ({by},{bx}): GT={gt.true_distance[by,bx]:.2f}m (bin{meter_to_bin(gt.true_distance[by,bx]):.1f})")
     print(f"    peak1 bin={ex['peak1_bin'][by,bx]} val={ex['peak1_val'][by,bx]:.0f} -> {bin_to_meter(ex['peak1_bin'][by,bx]):.2f}m")
     print(f"    peak2 bin={ex['peak2_bin'][by,bx]} val={ex['peak2_val'][by,bx]:.0f}")
     print(f"    thr={ex['echo_valid_thr'][by,bx]:.0f}  OURS depth={fr.depth_map[by,bx]:.2f}m valid={fr.valid_mask[by,bx]}")
 
-    # 一個 glare halo pixel (方塊右邊 3px,中列)
+    # a glare-halo pixel (right of the box, center row)
     hy, hx = 63, 79
     print(f"\n  glare-halo pixel ({hy},{hx}): GT={gt.true_distance[hy,hx]:.2f}m, mixed={gt.is_mixed_pixel[hy,hx]}")
     print(f"    peak1 bin={ex['peak1_bin'][hy,hx]} val={ex['peak1_val'][hy,hx]:.0f} -> {bin_to_meter(ex['peak1_bin'][hy,hx]):.2f}m")
@@ -67,7 +67,7 @@ def main():
     print(f"    i_sat={ex['i_sat'][hy,hx]:.0f} thr={ex['echo_valid_thr'][hy,hx]:.0f}")
     print(f"    cond_A={ex['cond_A'][hy,hx]} cond_B={ex['cond_B'][hy,hx]} cond_C={ex['cond_C'][hy,hx]} -> glare={fr.glare_flag[hy,hx]}")
 
-    # 背景 CoM-sum 分布 (純背景區),看 thr 是否過高
+    # background CoM-sum distribution (pure background), to check if the threshold is too high
     beam = horizontal_beam_profile(cfg)
     central = (beam > 0.1)[None, :] & np.ones((H, 1), bool)
     pure_bg = (gt.object_id == 0) & (~gt.is_glare_affected) & central

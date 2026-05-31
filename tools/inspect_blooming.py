@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-inspect_blooming.py — 診斷成像中的「同心圓」與 blooming 方向性
+inspect_blooming.py - Diagnose the "concentric rings" in imaging and blooming directionality.
 
-回答兩個問題:
-  1. 環狀結構是「背景 15/cos(θ) 徑向幾何 + bin 量化」還是「等向 blooming」?
-  2. line-scan 假設下,blooming 應只有水平 (x) 沒有垂直 (y) → 驗證之。
+Answers two questions:
+  1. Are the rings "background 15/cos(theta) radial geometry + bin quantization" or
+     "isotropic blooming"?
+  2. Under the line-scan assumption blooming should be horizontal (x) only, not vertical
+     (y) -> verify it.
 
-用 clean expected (無 Poisson 雜訊) 的 argmax,避免雜訊干擾判讀。
-用法: python -m tools.inspect_blooming
+Uses the clean-expected (no Poisson noise) argmax to avoid noise confounds.
+Usage: python -m tools.inspect_blooming
 """
 
 import numpy as np
@@ -78,7 +80,7 @@ def main():
     print(f"       horizontal bloom extent (pure bg): left {ext_l}px right {ext_r}px from box edge")
 
     print(f"\n  CONCLUSION:")
-    geom_ok = p999 <= 2  # 用 99.9 百分位,忽略少數邊緣 outlier
+    geom_ok = p999 <= 2  # use the 99.9th percentile, ignoring a few edge outliers
     print(f"   - concentric rings: {'geometry 1/cos + bin quantization (NORMAL)' if geom_ok else 'ANOMALY, check'}")
     print(f"   - y-bloom (mixed excluded): {'NONE (correct, line-scan)' if vert == 0 else f'{vert}px (ANOMALY!)'}")
     print(f"   - x-bloom: {horiz}px present (correct, line-scan horizontal crosstalk)")

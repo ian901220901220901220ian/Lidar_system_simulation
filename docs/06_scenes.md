@@ -16,12 +16,13 @@
 |---|---|
 | 座標系 | 感測器於原點，**+Z 光軸（射向場景）**，+X 右，+Y 上，單位 m |
 | 解析度 | 128 × 128 pixel，每 pixel 2×2 = 4 條子光線（處理混合像素） |
-| 視場角 FOV | 30° × 30° |
-| 可見半寬 | ≈ R·tan(15°) = 0.268·R（m）；5m→1.34m、8m→2.14m、12m→3.22m、15m→4.02m |
-| 單像素橫向尺寸 | ≈ R·tan(30°/128) = 0.00409·R（m）；3m→1.2cm、5m→2.0cm、7.5m→3.1cm、10m→4.1cm、15m→6.1cm |
-| 背景牆 | z = 15m，ρ=0.50（純漫反射，無 HR） |
+| 視場角 FOV | 10° × 10°（總視場，左右各 ±5°） |
+| 可見半寬 | ≈ R·tan(5°) = 0.0875·R（m）；5m→0.44m、8m→0.70m、12m→1.05m、28m→2.45m |
+| 單像素橫向尺寸 | ≈ R·tan(10°/128) = 0.00136·R（m）；5m→0.68cm、8m→1.1cm、12m→1.6cm、28m→3.8cm |
+| 背景牆 | z = 28m，ρ=0.50（近 max_range，用滿 80 bin） |
 | TDC | bin 寬 2.5ns → 0.375 m/bin，共 80 bin（最大量程 30m） |
-| 雷射 | 每 frame 10000 脈衝，水平 1D 高斯光束（中央亮、邊緣暗） |
+| 雷射 | 每 frame 10000 脈衝，水平 1D 高斯光束（中央/邊緣 intensity = 3:1） |
+| 物體尺寸 | 主物體按目標像素寬定尺寸（~30px，U-net 訓練 20-40px）；S5 stripe 維持 5cm 物理寬 |
 
 ---
 
@@ -44,12 +45,12 @@
 
 | 場景 | 名稱 | 目的 | 物體配置（距離 / 尺寸 / 材質） | 對應 Metric | 預期結果 |
 |---|---|---|---|---|---|
-| **S1** | flat_background | 健全性檢查（無眩光） | 僅背景牆 15m，ρ0.5 | Depth RMSE（全） | 5 演算法 RMSE 皆 < 1cm |
-| **S2** | single_hr | 基準 glare 場景 | 5m 處 50×50×50cm HR 方塊（HR_SIGN, ρ0.95） + 背景牆 | Blooming Width、Background Recall、Edge MAE、Depth RMSE(mixed) | OURS blooming 最窄、Background Recall 最高 |
-| **S3** | multi_object | 多目標 / 不同距離 / 不同反射率 | ①5m HR 標誌（平板 0.6×0.6, x=−0.9, ρ0.95）②8m 人體柱（圓柱 r0.2 h1.8, x=0, ρ0.40）③12m HR 反光錐（圓柱 r0.2 h0.6, x=+1.4, ρ0.90） | mIoU、Depth RMSE、Ghost Count | OURS mIoU 領先 |
+| **S1** | flat_background | 健全性檢查（無眩光） | 僅背景牆 28m，ρ0.5 | Depth RMSE（全） | 各演算法在中央照明區誤差小 |
+| **S2** | single_hr | 基準 glare 場景 | 5m 處 ~30px HR 方塊（HR_SIGN, ρ0.95，≈0.21m）+ 背景牆 28m | Blooming Width、Background Recall、Edge MAE、Depth RMSE(mixed) | OURS blooming 最窄、Background Recall 最高 |
+| **S3** | multi_object | 多目標 / 不同距離 / 不同反射率 | ①5m HR 標誌（平板 ~30px, ρ0.95）②8m 人體柱（圓柱 ~28px 寬 高2×, ρ0.40）③12m HR 反光錐（圓柱 ~26px, ρ0.90）；皆置 FOV 半寬內 | mIoU、Depth RMSE、Ghost Count | OURS mIoU 領先 |
 | **S4** | ambient_sweep | 背景光下退化 | 同 S2 幾何，掃描 ambient（見 §4） | Depth RMSE / Recall vs ambient | OURS 在 ~100 kcps 附近開始退化 |
-| **S5** | lateral_resolution | 橫向解析度極限（教授要求） | 同距離 R 上兩條垂直 HR stripe（5cm 寬, ρ0.95），邊到邊間距 d 掃描（見 §4） | **d_min(R)** 表 × 5 演算法 | 縫隙能否報出背景 15m（可解析） |
-| **S6** | range_resolution | 縱向（深度）解析度極限 | 同水平位置：前景小方塊 0.3×0.3 @5m（HR）＋ 後景大方塊 0.7×0.7 @(5+ΔR)（HR），ΔR 掃描（見 §4） | **ΔR_min** 表 | OURS 能否在 peak_1+peak_2 同時抓到前後兩物 |
+| **S5** | lateral_resolution | 橫向解析度極限（教授要求） | 同距離 R 上兩條垂直 HR stripe（5cm 寬, ρ0.95），邊到邊間距 d 掃描（見 §4） | **d_min(R)** 表 × 5 演算法 | 縫隙能否報出背景 28m（可解析） |
+| **S6** | range_resolution | 縱向（深度）解析度極限 | 同水平位置：前景小方塊 ~24px @5m（HR）＋ 後景大方塊 ~36px @(5+ΔR)（HR），ΔR 掃描（見 §4） | **ΔR_min** 表 | OURS 能否在 peak_1+peak_2 同時抓到前後兩物 |
 
 ---
 

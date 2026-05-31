@@ -55,7 +55,7 @@
 **強度分解（diffuse / specular / total）**
 ![intensity](../results/debug/optics/debug_optics_intensity.png)
 
-| 物體（5m HR, 15m 背景） | diffuse | specular | 比例 |
+| 物體（5m HR, 28m 背景） | diffuse | specular | 比例 |
 |---|---|---|---|
 | HR_cube (ρ0.95, m0.08) | 5947 | **244295（97%）** | 比背景亮 ~245× |
 | 背景 (ρ0.50) | 1021 | 0（ρ_spec=0） | 1× |
@@ -65,4 +65,4 @@
 > 結論：HR 鏡面物體比漫反射背景亮數百倍，是**正常且必要**的眩光物理。
 
 ## 校正後
-`optics_constant=1e-3`（step 7 校正）：10m Lambertian walk −1.8cm、15m −2.0cm，符合 §6.2 的 1–3cm。校正工具 `tools/calibrate_optics.py`。
+`optics_constant=0.01`（背景 28m 校正）：28m Lambertian walk ≈ −3cm,符合 §6.2 的 1–3cm;近距 HR 重度飽和→強 glare。校正工具 `tools/calibrate_optics.py`。

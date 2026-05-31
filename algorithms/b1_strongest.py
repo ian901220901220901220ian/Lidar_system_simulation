@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 """
-b1_strongest.py — B1: Strongest-Echo (Naive Baseline) (CLAUDE.md §5.1)
+b1_strongest.py - B1: Strongest-Echo (Naive Baseline) (CLAUDE.md 5.1).
 
-定位: 工業界最低基準,證明「什麼都不做」有多糟。
-每 pixel 取 histogram 的 argmax bin → 轉距離。
+Role: the industry lowest baseline, showing how bad "doing nothing" is.
+Per pixel, take the histogram argmax bin -> convert to distance.
 
 Category : PRE_PROCESSING
 Input    : histogram[H, W, T]
 Output   : depth_map[H, W]
 
-FLOPs    : O(H × W × T) 比較操作
-Latency  : per pixel 一次 argmax = T 次比較
-           → latency_us = H * W * T * cycle_ns / 1000  (serial estimate)
-           實際 FPGA 可 pipeline，此為 worst-case serial 估計。
+FLOPs    : O(H * W * T) comparisons
+Latency  : one argmax per pixel = T comparisons
+           -> latency_us = H * W * T * cycle_ns / 1000 (serial estimate)
+           A real FPGA can pipeline; this is a worst-case serial estimate.
 """
 
 import numpy as np
@@ -20,16 +20,16 @@ import numpy as np
 from .base import AlgorithmBase, AlgorithmCategory, FrameResult
 from config import bin_to_meter
 
-# 模擬 cycle time (100 MHz FPGA → 10 ns/cycle)
+# simulated cycle time (100 MHz FPGA -> 10 ns/cycle)
 _CYCLE_NS = 10.0
 
 
 class B1StrongestEcho(AlgorithmBase):
     """
-    B1 Strongest-Echo: 每 pixel 取 histogram argmax。
+    B1 Strongest-Echo: per-pixel histogram argmax.
 
-    參數:
-        noise_threshold : count 閾值，低於此視為無效 pixel (無回波)
+    Args:
+        noise_threshold : count threshold; below it the pixel is invalid (no echo)
     """
     name = "B1_strongest"
     category = AlgorithmCategory.PRE_PROCESSING
@@ -57,7 +57,7 @@ class B1StrongestEcho(AlgorithmBase):
         )
 
     def estimate_latency_us(self, H: int, W: int, T: int) -> float:
-        # serial: H*W pixels × T comparisons × cycle_ns
+        # serial: H*W pixels x T comparisons x cycle_ns
         return H * W * T * _CYCLE_NS / 1000.0
 
     def estimate_flops(self, H: int, W: int, T: int) -> int:

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""test_b1_strongest.py — B1 Strongest-Echo 驗證 (CLAUDE.md §5.1)。"""
+"""test_b1_strongest.py - B1 Strongest-Echo validation (CLAUDE.md 5.1)."""
 import numpy as np
 import pytest
 
@@ -12,7 +12,8 @@ from simulator.geometry import horizontal_beam_profile
 
 
 def _central_mask(config, beam_thr=0.1):
-    """中央照明區 (beam_weight > 門檻);邊緣太暗 SNR 低,所有演算法皆不可靠。"""
+    """Central illuminated region (beam_weight > threshold); dim edges are low-SNR and
+    unreliable for all algorithms."""
     beam = horizontal_beam_profile(config)
     return (beam > beam_thr)[None, :] & np.ones((config['H'], 1), bool)
 
@@ -22,7 +23,7 @@ def test_category_is_pre():
 
 
 def test_argmax_picks_known_peak():
-    # 合成 histogram:峰值在 bin 30 → B1 應回 bin_to_meter(30)
+    # synthetic histogram: peak at bin 30 -> B1 should return bin_to_meter(30)
     H, W, T = 4, 4, SYSTEM_CONFIG['T']
     hist = np.full((H, W, T), 5.0)
     hist[:, :, 30] = 1000.0
@@ -33,7 +34,7 @@ def test_argmax_picks_known_peak():
 
 
 def test_noise_threshold_marks_invalid():
-    # 全部低於門檻 → 無效 pixel,depth = nan
+    # everything below threshold -> invalid pixels, depth = nan
     H, W, T = 4, 4, SYSTEM_CONFIG['T']
     hist = np.full((H, W, T), 10.0)
     cfg = dict(SYSTEM_CONFIG, H=H, W=W)
@@ -70,18 +71,20 @@ def _rmse(fr, gt, extra=None):
 
 
 def test_flat_scene_central_quantization_limited(sim):
-    # S1 純背景中央照明區:B1 誤差受 bin 量化 (0.375m) 限制,RMSE 應 < 20cm
+    # S1 flat background, central illuminated region: B1 error is bin-quantization-limited
+    # (0.375m), RMSE should be < 20cm
     res = sim.run(s1_flat_background(SYSTEM_CONFIG))
     fr = B1StrongestEcho().run(res.histogram, SYSTEM_CONFIG)
     assert _rmse(fr, res.ground_truth, _central_mask(SYSTEM_CONFIG)) < 0.20
 
 
 def test_b1_ghosts_in_glare_halo(sim):
-    # naive B1 在 HR blooming halo (排除方塊本體與混合像素) 產生近距鬼影 → 誤差巨大
+    # naive B1 produces near-distance ghosts in the HR blooming halo (excluding the box
+    # itself and mixed pixels) -> large error
     res = sim.run(s2_single_hr(SYSTEM_CONFIG))
     fr = B1StrongestEcho().run(res.histogram, SYSTEM_CONFIG)
     gt = res.ground_truth
     halo = (gt.is_glare_affected & (gt.object_id == 0) & (~gt.is_mixed_pixel)
             & _central_mask(SYSTEM_CONFIG))
     err = np.abs(fr.depth_map - gt.true_distance)[halo]
-    assert np.nanmedian(err) > 1.0   # 鬼影報近距,誤差遠大於 1m
+    assert np.nanmedian(err) > 1.0   # ghosts report near distance, error >> 1m

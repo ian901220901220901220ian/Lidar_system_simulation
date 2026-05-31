@@ -15,15 +15,15 @@
 | `laser_pulses` | 10000 | 每 frame 累積脈衝數 N_pulses |
 | `laser_pulse_width_ns` | 5.0 | 脈衝寬 FWHM |
 | `peak_photons` | 1e6 | 中央 pixel 峰值光子（能量基準） |
-| `gaussian_sigma_normalized` | 0.4 | 水平 1D 高斯光束 σ |
+| `gaussian_sigma_normalized` | 0.675 | 水平 1D 高斯光束 σ（中央/邊緣 intensity = 3:1） |
 | `dead_time_ns` | 20.0 | non-paralyzable 死區（→ 8 bin） |
 | `pdp` | 0.05 | 光子偵測機率（元件常數） |
 | `fill_factor` | 0.3 | 填充因子 FF |
 | `psf_sigma_x_px` | 1.5 | 水平 blooming PSF σ（line-scan） |
 | `psf_sigma_y_px` | 0.0 | 垂直 blooming（各行獨立 → 0） |
 | `ambient_kcps` | 3000 | 環境光（已偵測計數率，kcps） |
-| `background_z_m` | 15.0 | 背景牆距離 |
-| `fov_x_deg`, `fov_y_deg` | 30, 30 | 視場角 |
+| `background_z_m` | 28.0 | 背景牆距離（近 max_range 用滿 80 bin） |
+| `fov_x_deg`, `fov_y_deg` | 10, 10 | 總視場角（左右各 ±5°） |
 | `random_seed` | 42 | 全域亂數種子（可重現） |
 
 ## 光學參數 OPTICS_CONFIG
@@ -31,7 +31,7 @@
 | 參數 | 預設 | 意義 |
 |---|---|---|
 | `specular_shininess` | 50 | （舊 Phong 用，現以 Cook-Torrance roughness 為主） |
-| `optics_constant` | 1e-3 | 整體光學校正常數 C_opt（§6.2 校正:10m Lambertian walk≈−1.8cm） |
+| `optics_constant` | 0.01 | 整體光學校正常數 C_opt（§6.2 校正:背景 28m Lambertian walk≈−3cm） |
 | `reference_distance_m` | 1.0 | 1/R² 參考距離 R_ref |
 
 ## 演算法參數 ALGORITHM_CONFIG

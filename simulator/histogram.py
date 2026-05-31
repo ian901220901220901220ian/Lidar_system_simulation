@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-histogram.py — Forward model 總指揮 (Simulator)
+histogram.py - Forward-model orchestrator (Simulator).
 
-把整條 forward model 串起來,提供單一入口:
+Chains the whole forward model behind a single entry point:
     Scene --geometry--> RaycastResult --optics--> received --spad--> histogram[H,W,T]
 
-spad_model 已負責「累積 N_pulses 成 per-pixel histogram」,本模組不重複造輪子,
-而是做 orchestration + 結果打包 (含可選的 ground truth)。
+spad_model already accumulates N_pulses into the per-pixel histogram, so this module
+does orchestration + result packaging (with optional ground truth), not re-accumulation.
 
-用法:
+Usage:
     sim = Simulator(SYSTEM_CONFIG, OPTICS_CONFIG)
     result = sim.run(scene, with_ground_truth=True)
     histogram = result.histogram          # (H, W, T) int
@@ -28,17 +28,17 @@ from .scene import Scene
 
 @dataclass
 class SimulationResult:
-    """一次 forward model 模擬的完整輸出打包。"""
-    histogram: np.ndarray                  # (H, W, T) int32,含 Poisson 雜訊
-    expected: Optional[np.ndarray]         # (H, W, T) float,無雜訊期望 (return_clean 時)
-    raycast: RaycastResult                 # 幾何中間結果
-    received: np.ndarray                   # (H, W, R) optics 返回光子數
-    ground_truth: Optional[GroundTruth]    # GT (with_ground_truth=True 時)
+    """Full packaged output of one forward-model run."""
+    histogram: np.ndarray                  # (H, W, T) int32, with Poisson noise
+    expected: Optional[np.ndarray]         # (H, W, T) float, noiseless expected (if return_clean)
+    raycast: RaycastResult                 # geometry intermediate
+    received: np.ndarray                   # (H, W, R) optics returned photons
+    ground_truth: Optional[GroundTruth]    # GT (if with_ground_truth)
     scene: Scene
 
 
 class Simulator:
-    """LiDAR forward model 模擬器。可重複用於多場景 (內參只算一次)。"""
+    """LiDAR forward-model simulator. Reusable across scenes (intrinsics computed once)."""
 
     def __init__(self, config, optics_config):
         self.config = config
@@ -48,14 +48,14 @@ class Simulator:
     def run(self, scene: Scene, rng=None, with_ground_truth: bool = True,
             return_clean: bool = True, debug: bool = False) -> SimulationResult:
         """
-        對單一場景跑完整 forward model。
+        Run the full forward model on a single scene.
 
-        參數:
+        Args:
             scene             : Scene
-            rng               : np.random.RandomState;None 則由 config 種子建立
-            with_ground_truth : 是否一併計算 GroundTruth
-            return_clean      : 是否回傳無雜訊期望 histogram
-            debug             : 透傳到各模組印 checkpoint 統計
+            rng               : np.random.RandomState; if None, built from config seed
+            with_ground_truth : whether to also compute GroundTruth
+            return_clean      : whether to return the noiseless expected histogram
+            debug             : passed through to modules to print checkpoint stats
         """
         if rng is None:
             rng = np.random.RandomState(self.config['random_seed'])
@@ -82,10 +82,9 @@ if __name__ == "__main__":
     import sys
     sys.path.insert(0, "..")
     from config import SYSTEM_CONFIG, OPTICS_CONFIG, get_debug_dir
-    from simulator.scene import Scene, Background, make_box
-
     from simulator.scenes import s2_single_hr
-    scene = s2_single_hr(SYSTEM_CONFIG)   # 依 FOV 自動縮放
+
+    scene = s2_single_hr(SYSTEM_CONFIG)   # FOV-scaled
 
     sim = Simulator(SYSTEM_CONFIG, OPTICS_CONFIG)
     result = sim.run(scene, with_ground_truth=True, debug=False)

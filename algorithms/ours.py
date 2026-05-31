@@ -1,26 +1,26 @@
 # -*- coding: utf-8 -*-
 """
-ours.py — OURS: Adaptive Glare Detection + Multi-Echo Filtering ⭐主角 (CLAUDE.md §5.3)
+ours.py - OURS: Adaptive Glare Detection + Multi-Echo Filtering (the star) (CLAUDE.md 5.3).
 
-single-pass in-histogram pipeline。硬體友善準則:
-  - no sorting (Top-2 用掃描比較,兩次 argmax)
-  - no division (I_sat 用 bit-shift >>;平均用固定視窗)
-  - fixed latency pipeline
+Single-pass in-histogram pipeline. Hardware-friendly rules:
+  - no sorting (Top-2 via scan/argmax twice)
+  - no division (I_sat via bit-shift >>; averaging via fixed windows)
+  - fixed-latency pipeline
 
-四階段 (per-pixel Stage 0-2;cross-channel Stage 3):
+Four stages (per-pixel Stage 0-2; cross-channel Stage 3):
   Stage 0  Robust Noise Floor: noise_floor = min(mean(h[:10]), mean(h[-10:]))
            echo_valid_thr = K_sig * noise_floor * cm_size
-  Stage 1  Top-2 Echo Search (CoM-domain): S[b]=sum(h[b:b+cm]);找局部極大的前兩大
-  Stage 2  Distance-Adaptive I_sat (LUT,bit-shift): 依 peak_1 距離分區 N>>2/>>4/>>6
-  Stage 3  Conditional Glare Decision: cond_A(主峰飽和) ∧ cond_B(次峰非雜訊)
-           ∧ cond_C(鄰居空間相關) → 撈回 peak_2 (背景),glare_flag=1
+  Stage 1  Top-2 Echo Search (CoM-domain): S[b]=sum(h[b:b+cm]); top-2 local maxima
+  Stage 2  Distance-Adaptive I_sat (LUT, bit-shift): by peak_1 distance -> N>>2/>>4/>>6
+  Stage 3  Conditional Glare Decision: cond_A (peak saturated) & cond_B (2nd peak not noise)
+           & cond_C (neighbor spatial correlation) -> recover peak_2 (background), glare_flag=1
 
 Category : PRE_PROCESSING
 Input    : histogram[H, W, T]
 Output   : depth_map[H, W], glare_flag[H, W]
 
-註:報告距離用 CoM 視窗中心 (peak_idx + cm_size//2),對應回波中心;
-    peak.bin 在 spec 中即此位置。energy_ratio 已計算保留 (Phase 2 multi-echo fusion 用)。
+Note: echo position is refined via the raw-histogram argmax inside the detected window
+(accurate even on flat tops). energy_ratio is computed and kept for Phase 2 multi-echo fusion.
 """
 
 import numpy as np
@@ -29,12 +29,12 @@ from .base import AlgorithmBase, AlgorithmCategory, FrameResult
 from config import bin_to_meter, ALGORITHM_CONFIG
 
 _CYCLE_NS = 10.0          # 100 MHz
-_PIPELINE_DEPTH = 91      # §5.3 fixed pipeline ~91 cycles
-_NEG = -1.0e18            # -inf 替代 (避免 nan 比較)
+_PIPELINE_DEPTH = 91      # 5.3 fixed pipeline ~91 cycles
+_NEG = -1.0e18            # -inf surrogate (avoids nan comparisons)
 
 
 class OursAdaptiveGlare(AlgorithmBase):
-    """OURS 自適應眩光偵測 + 多重回波濾波。"""
+    """OURS adaptive glare detection + multi-echo filtering."""
     name = "OURS"
     category = AlgorithmCategory.PRE_PROCESSING
 
@@ -45,19 +45,19 @@ class OursAdaptiveGlare(AlgorithmBase):
         self.delta_T = p['delta_T_bins']
         self.zone_short_max_m = p['zone_short_max_m']
         self.zone_mid_max_m = p['zone_mid_max_m']
-        # N_pulses 用於 I_sat (Stage 2);由 process 時的 config 補,預設讀全域
+        # N_pulses for I_sat (Stage 2); set from config in run(), else fallback
         self._N_pulses = None
 
     # ---------- Stage 0 ----------
     def _noise_floor(self, h):
-        """per-pixel 穩健雜訊地板 = min(前10 bin 均值, 後10 bin 均值)。
-        (硬體:視窗取 2 冪次 8/16 以 bit-shift 求均值;此處依 spec 用 10。)"""
+        """Per-pixel robust noise floor = min(mean of first 10 bins, mean of last 10 bins).
+        (In hardware use a power-of-2 window 8/16 for a bit-shift mean; spec uses 10 here.)"""
         nf = np.minimum(h[..., :10].mean(axis=-1), h[..., -10:].mean(axis=-1))
         return nf  # (H, W)
 
     # ---------- Stage 1 ----------
     def _sliding_com_sum(self, h):
-        """S[b] = sum(h[b:b+cm_size]),b in [0, T-cm_size]。回傳 (H,W,nb)。"""
+        """S[b] = sum(h[b:b+cm_size]), b in [0, T-cm_size]. Returns (H,W,nb)."""
         H, W, T = h.shape
         cm = self.cm_size
         cs = np.cumsum(h, axis=-1, dtype=np.float64)
@@ -68,14 +68,14 @@ class OursAdaptiveGlare(AlgorithmBase):
 
     def _top2_peaks(self, S, echo_valid_thr):
         """
-        找 S 的局部極大且 > echo_valid_thr 的前兩大 (by count),不排序。
-        回傳: peak1_idx, peak1_val, peak2_idx, peak2_val  (皆 (H,W));
-              無有效 peak 處 val = _NEG。idx 為 S-domain 視窗起點。
+        Find the top-2 local maxima of S above echo_valid_thr (by count), no sorting.
+        Returns: peak1_idx, peak1_val, peak2_idx, peak2_val (each (H,W));
+                 where no valid peak exists, val = _NEG. idx is the S-domain window start.
         """
         H, W, nb = S.shape
         thr = echo_valid_thr[..., None]                              # (H,W,1)
-        # 局部極大 (內部 b in 1..nb-2)。窄回波在 cm 視窗下會形成平頂,
-        # 故用「嚴格上升、非嚴格下降」: S[b]>S[b-1] & S[b]>=S[b+1] → 平頂只取左緣一個 peak。
+        # local maxima (inner b in 1..nb-2). A narrow echo under the cm window forms a flat top,
+        # so use "strict rise, non-strict fall": S[b]>S[b-1] & S[b]>=S[b+1] -> one peak at the left edge of a plateau.
         is_peak = np.zeros_like(S, dtype=bool)
         inner = (S[..., 1:-1] > S[..., :-2]) & (S[..., 1:-1] >= S[..., 2:]) & (S[..., 1:-1] > thr)
         is_peak[..., 1:-1] = inner
@@ -84,7 +84,7 @@ class OursAdaptiveGlare(AlgorithmBase):
         peak1_idx = np.argmax(peak_S, axis=-1)                       # (H,W)
         peak1_val = np.take_along_axis(peak_S, peak1_idx[..., None], axis=-1)[..., 0]
 
-        # 遮蔽 peak1 後再取次大 (第二次掃描;非排序)
+        # mask out peak1, take the runner-up (second scan; not a sort)
         peak_S2 = peak_S.copy()
         np.put_along_axis(peak_S2, peak1_idx[..., None], _NEG, axis=-1)
         peak2_idx = np.argmax(peak_S2, axis=-1)
@@ -92,8 +92,8 @@ class OursAdaptiveGlare(AlgorithmBase):
         return peak1_idx, peak1_val, peak2_idx, peak2_val
 
     def _refine_bin(self, h, win_start):
-        """在偵測到的 CoM 視窗 [win_start, win_start+cm) 內取 raw histogram 的 argmax
-        當作回波實際位置 (整數 bin,無除法;平頂時也準確)。"""
+        """Within the detected CoM window [win_start, win_start+cm), take the raw-histogram
+        argmax as the actual echo position (integer bin, no division; accurate on flat tops)."""
         T = h.shape[-1]
         offs = np.arange(self.cm_size)
         wb = np.clip(win_start[..., None] + offs, 0, T - 1)          # (H,W,cm)
@@ -102,7 +102,7 @@ class OursAdaptiveGlare(AlgorithmBase):
 
     # ---------- Stage 2 ----------
     def _i_sat(self, peak1_center_bin):
-        """距離自適應飽和門檻 (bit-shift,對應 1/R² 衰減)。"""
+        """Distance-adaptive saturation threshold (bit-shift, mirrors 1/R^2 falloff)."""
         d = bin_to_meter(peak1_center_bin)                           # (H,W) m
         N = self._N_pulses
         i_short = N >> 2     # 25%
@@ -116,9 +116,8 @@ class OursAdaptiveGlare(AlgorithmBase):
     def process_frame(self, histogram):
         h = histogram.astype(np.float64)
         H, W, T = h.shape
-        cm_half = self.cm_size // 2
         if self._N_pulses is None:
-            self._N_pulses = int(histogram.max())  # fallback;正常由 run() 前設定
+            self._N_pulses = int(histogram.max())  # fallback; normally set in run()
 
         # Stage 0
         noise_floor = self._noise_floor(h)                            # (H,W)
@@ -130,10 +129,10 @@ class OursAdaptiveGlare(AlgorithmBase):
         has_peak1 = p1_val > _NEG / 2
         has_peak2 = p2_val > _NEG / 2
 
-        # 回波位置:視窗內 raw histogram 的 argmax (準確,平頂亦可)
+        # echo position: raw-histogram argmax within the window (accurate, plateau-safe)
         p1_bin = self._refine_bin(h, p1_idx)                          # (H,W)
         p2_bin = self._refine_bin(h, p2_idx)
-        # energy_ratio (計算保留,Phase 2 用)
+        # energy_ratio (computed and kept for Phase 2)
         with np.errstate(divide='ignore', invalid='ignore'):
             energy_ratio = np.where(has_peak2, p2_val / np.maximum(p1_val, 1.0), 0.0)
 
@@ -141,17 +140,17 @@ class OursAdaptiveGlare(AlgorithmBase):
         i_sat = self._i_sat(p1_bin)
 
         # Stage 3 conditions
-        cond_A = has_peak1 & (p1_val > i_sat)                         # 主峰飽和
-        cond_B = has_peak2 & (p2_val > echo_valid_thr)               # 次峰非雜訊
+        cond_A = has_peak1 & (p1_val > i_sat)                         # main peak saturated
+        cond_B = has_peak2 & (p2_val > echo_valid_thr)               # 2nd peak above noise
 
-        # cross-channel:鄰居 peak_1.bin 與本像素是否打在同一物體 (|Δbin| <= delta_T)
+        # cross-channel: does a neighbor's peak_1.bin hit the same object? (|delta bin| <= delta_T)
         left_bin = np.roll(p1_bin, 1, axis=1)
         right_bin = np.roll(p1_bin, -1, axis=1)
         left_has = np.roll(has_peak1, 1, axis=1)
         right_has = np.roll(has_peak1, -1, axis=1)
         G_left = left_has & (np.abs(p1_bin - left_bin) <= self.delta_T)
         G_right = right_has & (np.abs(p1_bin - right_bin) <= self.delta_T)
-        # 邊界:最左只看右、最右只看左
+        # boundaries: leftmost looks only right, rightmost only left
         G_left[:, 0] = False
         G_right[:, -1] = False
         cond_C = G_left | G_right
@@ -182,11 +181,11 @@ class OursAdaptiveGlare(AlgorithmBase):
         return super().run(input_data, config)
 
     def estimate_latency_us(self, H, W, T):
-        # single-pass:串流整個 histogram 一次 + 固定 pipeline 深度 (no data-dependent sort)
+        # single-pass: stream the whole histogram once + fixed pipeline depth (no data-dependent sort)
         return (H * W * T + _PIPELINE_DEPTH) * _CYCLE_NS / 1000.0
 
     def estimate_flops(self, H, W, T):
-        # 滑動和 O(H*W*T) + top-2 掃描 O(H*W*T) + per-pixel 條件 O(H*W)
+        # sliding sum O(H*W*T) + top-2 scan O(H*W*T) + per-pixel conditions O(H*W)
         return 2 * H * W * T + 8 * H * W
 
 

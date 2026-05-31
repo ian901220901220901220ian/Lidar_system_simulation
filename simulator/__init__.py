@@ -1,2 +1,2 @@
 # -*- coding: utf-8 -*-
-"""simulator — LiDAR forward model 模擬引擎 (scene / geometry / optics / spad / histogram)。"""
+"""simulator - LiDAR forward-model engine (scene / geometry / optics / spad / histogram)."""

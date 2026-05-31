@@ -1,32 +1,32 @@
 # -*- coding: utf-8 -*-
 """
-optics.py — 反射 + 散射模型 (Lambertian 漫反射 + Cook-Torrance 鏡面)
+optics.py - Reflection + scattering model (Lambertian diffuse + Cook-Torrance specular).
 
-職責 (CLAUDE.md §6.1 step 3,專業度關鍵):
-    把 geometry 的「幾何命中」轉成「返回感測器孔徑的期望光子數」。
+Responsibilities (CLAUDE.md 6.1 step 3, a key fidelity module):
+    convert geometry "hits" into "expected photons returning to the sensor aperture".
 
-模型 (折衷方案:簡單漫反射 + 嚴謹微面元鏡面):
-    返回反射係數 = diffuse_term + specular_term
+Model (compromise: simple diffuse + rigorous microfacet specular):
+    returned reflectance = diffuse_term + specular_term
 
-    [Diffuse] Lambertian (含能量守恆,鏡面搶走的能量不重複計):
-        diffuse_term = (1 - F) * rho_diff * cos θ
+    [Diffuse] Lambertian (energy-conserving; energy taken by specular is not double-counted):
+        diffuse_term = (1 - F) * rho_diff * cos theta
 
-    [Specular] Cook-Torrance 微面元 (Beckmann D × Smith G × Fresnel F):
-        F = F0 + (1 - F0) * (1 - cos θ)^5            # Schlick 近似,F0 = rho_spec
-        D = exp(-tan²θ / m²) / (π · m² · cos⁴θ)       # Beckmann 分布,m=roughness
-        G = [ cosθ / (cosθ(1-k) + k) ]²,  k = (m+1)²/8 # Smith-Schlick 幾何遮蔽
-        specular_brdf = D · F · G / (4 cos²θ)
-        specular_term = specular_brdf * cos θ
+    [Specular] Cook-Torrance microfacet (Beckmann D x Smith G x Fresnel F):
+        F = F0 + (1 - F0) * (1 - cos theta)^5            # Schlick, F0 = rho_spec
+        D = exp(-tan^2 theta / m^2) / (pi * m^2 * cos^4 theta)   # Beckmann, m=roughness
+        G = [ cos / (cos*(1-k) + k) ]^2,  k = (m+1)^2/8  # Smith-Schlick masking
+        specular_brdf = D * F * G / (4 cos^2 theta)
+        specular_term = specular_brdf * cos theta
 
-    monostatic 同軸假設:入射角 = 觀測角 = θ (= 表面法向與 -ray_dir 夾角)。
-    低粗糙度 + 近垂直 (θ→0) 時 Beckmann D 暴增 → 物理上的 glare / pile-up 來源。
+    Monostatic coaxial assumption: incidence = view angle = theta (normal vs -ray_dir).
+    Low roughness + near-normal (theta->0) makes Beckmann D blow up -> physical glare / pile-up source.
 
-    幾何項 (LiDAR 1/R² 衰減 + 水平高斯光束):
-        geometric_term = peak_photons * beam_weight(j) * (R_ref / R)² * optics_constant
-        (接收孔徑面積、1/π 等常數集總進 optics_constant,於 §6.2 validation 校正)
+    Geometric term (LiDAR 1/R^2 falloff + horizontal Gaussian beam):
+        geometric_term = peak_photons * beam_weight(j) * (R_ref / R)^2 * optics_constant
+        (aperture area, 1/pi etc. lumped into optics_constant; calibrated in 6.2)
 
-輸出為「每脈衝、每子光線返回孔徑的期望光子數」(尚未套 PDP/FF/Poisson),
-SPAD 物理留給 spad_model.py (模組分離,CLAUDE.md §9.1)。
+Output is "expected photons per pulse per sub-ray returning to the aperture" (before
+PDP/FF/Poisson). SPAD physics is left to spad_model.py (module separation, CLAUDE.md 9.1).
 """
 
 import numpy as np
@@ -39,34 +39,34 @@ _EPS = 1e-6
 
 def _cook_torrance_reflectance(cos_th, rho_spec, rho_diff, roughness):
     """
-    向量化計算「朝感測器返回的有效反射係數」,拆成 (diffuse, specular) 兩分量。
-    所有輸入為同形狀 ndarray,cos_th 已 clip 到 [0, 1]。
-    回傳: (diffuse_term, specular_term),同形狀。
+    Vectorized "effective reflectance returned toward the sensor", split into
+    (diffuse, specular). All inputs are same-shape ndarrays; cos_th clipped to [0, 1].
+    Returns: (diffuse_term, specular_term), same shape.
     """
-    # 數值保護:鏡面項分母含 cos⁴θ,掠射角 (cosθ→0) 會爆炸,用 cos_safe 夾住
+    # numerical guard: specular denominator has cos^4 theta; at grazing (cos->0) it blows up
     cos_safe = np.clip(cos_th, _EPS, 1.0)
     m = np.maximum(roughness, 1e-4)
     m2 = m * m
 
-    # --- Fresnel (Schlick),F0 = rho_spec ---
+    # --- Fresnel (Schlick), F0 = rho_spec ---
     F = rho_spec + (1.0 - rho_spec) * (1.0 - cos_safe) ** 5
 
-    # --- Beckmann 分布 D ---
+    # --- Beckmann distribution D ---
     tan2 = (1.0 - cos_safe ** 2) / (cos_safe ** 2)
     D = np.exp(-tan2 / m2) / (np.pi * m2 * cos_safe ** 4)
 
-    # --- Smith-Schlick 幾何遮蔽 G (monostatic:入射=觀測,故 G = G1²) ---
+    # --- Smith-Schlick masking G (monostatic: incidence=view, so G = G1^2) ---
     k = (m + 1.0) ** 2 / 8.0
     G1 = cos_safe / (cos_safe * (1.0 - k) + k)
     G = G1 * G1
 
     specular_brdf = (D * F * G) / (4.0 * cos_safe ** 2)
 
-    # diffuse 乘 cosθ (投影),specular 乘 cosθ (rendering equation 的 cosθ_o)
+    # diffuse times cos (projection); specular times cos (rendering-equation cos_o)
     diffuse_term = (1.0 - F) * rho_diff * cos_th
     specular_term = specular_brdf * cos_th
 
-    # 背面 / 掠射 (cosθ ≈ 0):鏡面歸零避免殘留數值雜訊
+    # backface / grazing (cos ~ 0): zero specular to avoid residual numerical noise
     specular_term = np.where(cos_th <= _EPS, 0.0, specular_term)
     return diffuse_term, specular_term
 
@@ -75,42 +75,42 @@ def compute_received_photons(rc: RaycastResult, scene: Scene, config,
                              optics_config, debug: bool = False,
                              return_components: bool = False):
     """
-    計算每個 (pixel, 子光線) 返回感測器的期望光子數 (per pulse, pre-SPAD)。
+    Compute expected returned photons per (pixel, sub-ray) (per pulse, pre-SPAD).
 
-    參數:
-        rc            : RaycastResult (來自 geometry.raycast_scene)
-        scene         : Scene (提供反射率 / 粗糙度查表)
+    Args:
+        rc            : RaycastResult (from geometry.raycast_scene)
+        scene         : Scene (provides reflectance / roughness lookup)
         config        : SYSTEM_CONFIG
         optics_config : OPTICS_CONFIG
-        debug         : True 時印英文中間統計 (checkpoint)
-        return_components : True 時額外回傳 (diffuse, specular) 分量 (debug/分析用)
-    回傳:
-        received : (H, W, R) np.ndarray;miss 的光線為 0
-        (若 return_components) 另回傳 diffuse_recv, specular_recv
+        debug         : if True, print intermediate stats (checkpoint)
+        return_components : if True, also return (diffuse, specular) components
+    Returns:
+        received : (H, W, R) np.ndarray; missed rays are 0
+        (if return_components) also diffuse_recv, specular_recv
     """
-    # --- 材質查表 (依 material_id 向量化取值) ---
+    # --- material lookup (vectorized by material_id) ---
     rho_spec_lut, rho_diff_lut, rough_lut = scene.reflectivity_lookup()
     spec = rho_spec_lut[rc.material_id]      # (H, W, R)
     diff = rho_diff_lut[rc.material_id]
     rough = rough_lut[rc.material_id]
 
-    # --- 角度依存反射 (Lambertian + Cook-Torrance) ---
+    # --- angle-dependent reflectance (Lambertian + Cook-Torrance) ---
     cos_th = np.clip(rc.cos_incidence(), 0.0, 1.0)
     diffuse_term, specular_term = _cook_torrance_reflectance(cos_th, spec, diff, rough)
 
-    # --- 幾何項:雷射能量 × 水平高斯光束 × 1/R² 衰減 ---
+    # --- geometric term: laser energy x horizontal Gaussian beam x 1/R^2 falloff ---
     R_dist = rc.t_hit
     R_ref = optics_config['reference_distance_m']
     with np.errstate(divide='ignore', invalid='ignore'):
         falloff = (R_ref / R_dist) ** 2
-    beam = rc.beam_weight[None, :, None]     # (1, W, 1) 沿水平方向廣播
+    beam = rc.beam_weight[None, :, None]     # (1, W, 1) broadcast across x
     geometric_term = config['peak_photons'] * beam * falloff * optics_config['optics_constant']
 
     diffuse_recv = diffuse_term * geometric_term
     specular_recv = specular_term * geometric_term
     received = diffuse_recv + specular_recv
 
-    # miss 歸零 + 清理 inf/nan
+    # zero misses + clean inf/nan
     valid = rc.valid
     received = np.where(valid, received, 0.0)
     received = np.nan_to_num(received, nan=0.0, posinf=0.0, neginf=0.0)
@@ -126,7 +126,7 @@ def compute_received_photons(rc: RaycastResult, scene: Scene, config,
 
 
 def _print_optics_debug(received, diffuse_recv, specular_recv, cos_th, rc: RaycastResult, scene: Scene):
-    """印 per-material 與 角度依存 的返回光子統計 (英文 checkpoint)。"""
+    """Print per-material and angle-dependent returned-photon stats (checkpoint)."""
     print("[optics.py checkpoint] compute_received_photons (Lambertian + Cook-Torrance)")
     print(f"  received photons (per pulse, per sub-ray): "
           f"min={received.min():.2f} max={received.max():.2f} mean={received.mean():.2f}")
@@ -142,7 +142,7 @@ def _print_optics_debug(received, diffuse_recv, specular_recv, cos_th, rc: Rayca
         print(f"    id={mid:2d} {label:32s} tot={received[mask].mean():9.2f} "
               f"diff={diffuse_recv[mask].mean():9.2f} spec={specular_recv[mask].mean():9.2f}")
 
-    # 角度依存:近垂直 (glare) vs 傾斜 (靠漫反射)
+    # angle dependence: near-perpendicular (glare) vs tilted (diffuse-dominated)
     perp = (cos_th > 0.99) & rc.valid
     tilt = (cos_th < 0.90) & (cos_th > 0.0) & rc.valid
     if perp.any():
@@ -155,8 +155,9 @@ def _print_optics_debug(received, diffuse_recv, specular_recv, cos_th, rc: Rayca
 
 def _plot_angle_sweep(optics_config, out_path):
     """
-    驗證圖:固定材質,掃描入射角 θ ∈ [0°, 89°],畫不同 roughness m 的鏡面/漫反射反射係數。
-    用來確認 Beckmann 行為:m 越小,鏡面波瓣越窄越高 (近垂直才強)。
+    Validation figure: fixed material, sweep incidence theta in [0, 89] deg, plot the
+    specular/diffuse reflectance for several roughness m. Confirms Beckmann behavior:
+    smaller m -> narrower, taller specular lobe (strong only near-normal).
     """
     import matplotlib
     matplotlib.use("Agg")
@@ -191,11 +192,10 @@ if __name__ == "__main__":
     import sys
     sys.path.insert(0, "..")
     from config import SYSTEM_CONFIG, OPTICS_CONFIG, get_debug_dir
-    from simulator.scene import Scene, Background, make_box, make_cylinder
     from simulator.geometry import raycast_scene
-
     from simulator.scenes import s3_multi_object
-    scene = s3_multi_object(SYSTEM_CONFIG)   # 依 FOV 自動縮放 (多物體)
+
+    scene = s3_multi_object(SYSTEM_CONFIG)   # FOV-scaled (multi-object)
 
     rc = raycast_scene(scene, SYSTEM_CONFIG)
     received, diffuse_recv, specular_recv = compute_received_photons(
@@ -220,7 +220,7 @@ if __name__ == "__main__":
         plt.close(fig)
         print(f"  saved intensity maps -> {out}")
 
-        # 角度掃描驗證 (Beckmann lobe vs roughness)
+        # angle sweep validation (Beckmann lobe vs roughness)
         out2 = os.path.join(debug_dir, "debug_optics_angle_sweep.png")
         _plot_angle_sweep(OPTICS_CONFIG, out2)
         print(f"  saved angle sweep   -> {out2}")

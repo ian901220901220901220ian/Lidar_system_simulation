@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-test_spad_model.py — SPAD 物理引擎驗證 (CLAUDE.md §6.2 三點)。
-  1. 單目標 Lambertian walk error 1-3cm (Tontini)
-  2. Non-paralyzable dead-time / pile-up → 強回波偵測偏早
-  3. Geiger 飽和 → count ≤ N_pulses
+test_spad_model.py - SPAD physics engine validation (the three points of CLAUDE.md 6.2).
+  1. single-target Lambertian walk error 1-3cm (Tontini)
+  2. non-paralyzable dead-time / pile-up -> strong echo detected earlier
+  3. Geiger saturation -> count <= N_pulses
 """
 import numpy as np
-import pytest
 
 from config import SYSTEM_CONFIG, OPTICS_CONFIG, bin_to_meter, meter_to_bin
 from simulator.scene import Scene, Background, make_box, make_plane
@@ -16,7 +15,7 @@ from simulator.spad_model import simulate_histogram
 
 
 def _lambertian_wall_walk_cm(distance_m, rho_diff=0.5):
-    """單目標 Lambertian 平牆,回傳中央 pixel 的 clean-expected CoM walk error (cm)。"""
+    """Single-target Lambertian wall; return the center pixel's clean-expected CoM walk error (cm)."""
     sc = Scene("calib", Background(z_m=SYSTEM_CONFIG['max_range_m'] - 1.0, rho_diffuse=0.5, roughness=0.5))
     sc.add(make_plane(1, [0.0, 0.0, distance_m], 4 * distance_m, 4 * distance_m,
                       0.0, rho_diff, 0.5, "wall"))
@@ -33,21 +32,21 @@ def _lambertian_wall_walk_cm(distance_m, rho_diff=0.5):
 
 
 def test_lambertian_walk_in_literature_range():
-    # §6.2:背景 28m (主要 Lambertian 參考面) walk 應落在文獻 1-3cm 量級
+    # 6.2: background at 28m (main Lambertian reference) walk should be in the literature 1-3cm range
     walk = _lambertian_wall_walk_cm(28.0)
     assert 1.0 <= abs(walk) <= 4.0, f"28m walk={walk:.2f}cm out of [1,4]"
 
 
 def test_pileup_walk_grows_with_proximity():
-    # pile-up 隨訊號變強 (近距 1/R²) 而加劇:近距 walk 量級 > 遠距
+    # pile-up grows with stronger signal (nearer via 1/R^2): near walk magnitude > far
     near = abs(_lambertian_wall_walk_cm(10.0))
     far = abs(_lambertian_wall_walk_cm(28.0))
     assert near > far
 
 
 def test_pileup_makes_strong_return_appear_earlier():
-    # 強 HR 回波:pile-up 使偵測偏早 (clean argmax bin 明顯小於真值 bin)
-    sc = Scene("hr", Background(z_m=15.0, rho_diffuse=0.5, roughness=0.5))
+    # strong HR echo: pile-up shifts detection earlier (clean argmax bin clearly < true bin)
+    sc = Scene("hr", Background(z_m=28.0, rho_diffuse=0.5, roughness=0.5))
     sc.add(make_box(1, [0.0, 0.0, 5.0], [0.5, 0.5, 0.5], 0.6, 0.35, 0.08, "HR"))
     rc = raycast_scene(sc, SYSTEM_CONFIG)
     recv = compute_received_photons(rc, sc, SYSTEM_CONFIG, OPTICS_CONFIG)
@@ -59,8 +58,8 @@ def test_pileup_makes_strong_return_appear_earlier():
 
 
 def test_geiger_saturation_cap():
-    # 每 bin count ≤ N_pulses
-    sc = Scene("hr", Background(z_m=15.0, rho_diffuse=0.5, roughness=0.5))
+    # per-bin count <= N_pulses
+    sc = Scene("hr", Background(z_m=28.0, rho_diffuse=0.5, roughness=0.5))
     sc.add(make_box(1, [0.0, 0.0, 5.0], [0.5, 0.5, 0.5], 0.6, 0.35, 0.08, "HR"))
     rc = raycast_scene(sc, SYSTEM_CONFIG)
     recv = compute_received_photons(rc, sc, SYSTEM_CONFIG, OPTICS_CONFIG)
@@ -69,17 +68,17 @@ def test_geiger_saturation_cap():
 
 
 def test_ambient_creates_noise_floor():
-    # 遠離訊號的早期 bin 應有 ambient 底噪 (>0)
-    sc = Scene("flat", Background(z_m=15.0, rho_diffuse=0.5, roughness=0.5))
+    # early bins far from any echo should carry an ambient floor (>0)
+    sc = Scene("flat", Background(z_m=28.0, rho_diffuse=0.5, roughness=0.5))
     rc = raycast_scene(sc, SYSTEM_CONFIG)
     recv = compute_received_photons(rc, sc, SYSTEM_CONFIG, OPTICS_CONFIG)
     _, expected = simulate_histogram(rc, recv, SYSTEM_CONFIG, return_clean=True)
-    # bin 5 遠早於背景 (15m≈bin40),應只剩 ambient
+    # bin 5 is well before the background echo, so only ambient remains
     assert expected[10, 10, 5] > 10.0
 
 
 def test_higher_ambient_raises_floor():
-    sc = Scene("flat", Background(z_m=15.0, rho_diffuse=0.5, roughness=0.5))
+    sc = Scene("flat", Background(z_m=28.0, rho_diffuse=0.5, roughness=0.5))
     rc = raycast_scene(sc, SYSTEM_CONFIG)
     recv = compute_received_photons(rc, sc, SYSTEM_CONFIG, OPTICS_CONFIG)
     cfg_hi = dict(SYSTEM_CONFIG); cfg_hi['ambient_kcps'] = SYSTEM_CONFIG['ambient_kcps'] * 5

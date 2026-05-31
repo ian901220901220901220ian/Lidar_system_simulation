@@ -21,7 +21,7 @@
 `is_glare_affected` = 任何 HR 表面所在像素 + `binary_dilation`（水平 ±⌈3·psf_σ_x⌉ px，line-scan 故僅水平）。
 
 > 設計：`true_distance` 取 foreground（最近不透明面，符合慣例）；mixed-pixel 的背景層另存 `layer_distances[...,1]`，供 **Background Recall** metric 用。
-> 註：被 blooming 污染的背景像素，幾何上**非** mixed（子光線都打到背景），但 `is_glare_affected=True` → 這正是「真值 15m、naive 卻報鬼影」的評估標的。
+> 註：被 blooming 污染的背景像素，幾何上**非** mixed（子光線都打到背景），但 `is_glare_affected=True` → 這正是「真值 28m、naive 卻報鬼影」的評估標的。
 
 ![ground truth](../results/debug/ground_truth/debug_ground_truth.png)
 
