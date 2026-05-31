@@ -123,6 +123,47 @@ def iter_split(out_dir, split):
             yield e["id"], load_scene(out_dir, e["id"])
 
 
+def describe(out_dir, idx, save_fig=True):
+    """Print the contents of one cached scene (.npz is not double-clickable) and
+    optionally save a viewable figure (intensity / depth / a sample histogram)."""
+    d = load_scene(out_dir, idx)
+    print(f"[dataset.describe] {_scene_path(out_dir, idx)}")
+    print("  arrays:")
+    for k in d:
+        a = d[k]
+        info = f"shape={a.shape} dtype={a.dtype}"
+        if a.dtype != bool and a.size:
+            info += f" min={a.min():.3g} max={a.max():.3g}"
+        else:
+            info += f" true={int(a.sum())}/{a.size}"
+        print(f"    {k:18s} {info}")
+    H, W = d["true_distance"].shape
+    hist = d["histogram"]
+    # the brightest pixel's histogram (where the strongest return is)
+    py, px = np.unravel_index(hist.sum(axis=-1).argmax(), (H, W))
+    top = hist[py, px]
+    print(f"  brightest pixel ({py},{px}): peak count={top.max()} at bin={int(top.argmax())}; "
+          f"top-3 bins={np.argsort(top)[-3:][::-1].tolist()}")
+    if not save_fig:
+        return
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from config import get_debug_dir
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5))
+    im0 = ax[0].imshow(np.log1p(hist.sum(axis=-1)), cmap="inferno")
+    ax[0].set_title(f"scene {idx}: sensor intensity (log)"); ax[0].plot(px, py, 'c+', ms=12)
+    fig.colorbar(im0, ax=ax[0], fraction=0.046, pad=0.04)
+    im1 = ax[1].imshow(np.where(np.isfinite(d["true_distance"]), d["true_distance"], np.nan), cmap="viridis")
+    ax[1].set_title("GT true_distance (m)"); fig.colorbar(im1, ax=ax[1], fraction=0.046, pad=0.04)
+    ax[2].bar(np.arange(hist.shape[-1]), top, width=1.0, color="steelblue")
+    ax[2].set_title(f"histogram @ brightest pixel ({py},{px})")
+    ax[2].set_xlabel("time bin (0.375 m/bin)"); ax[2].set_ylabel("photon count")
+    out = os.path.join(get_debug_dir("dataset"), f"dataset_scene_{idx:05d}.png")
+    plt.tight_layout(); plt.savefig(out, dpi=120, bbox_inches="tight"); plt.close(fig)
+    print(f"  saved figure -> {out}")
+
+
 def _preview(out_dir, n=9):
     """Save a montage of the first n scenes' GT depth + sensor intensity."""
     import matplotlib
@@ -156,8 +197,13 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--preview", action="store_true")
+    ap.add_argument("--inspect", type=int, default=None, metavar="IDX",
+                    help="describe one existing scene (do not generate)")
     args = ap.parse_args()
 
-    generate_dataset(args.num_scenes, out_dir=args.output, seed0=args.seed, force=args.force)
-    if args.preview:
-        _preview(args.output, n=min(9, args.num_scenes))
+    if args.inspect is not None:
+        describe(args.output, args.inspect)
+    else:
+        generate_dataset(args.num_scenes, out_dir=args.output, seed0=args.seed, force=args.force)
+        if args.preview:
+            _preview(args.output, n=min(9, args.num_scenes))
