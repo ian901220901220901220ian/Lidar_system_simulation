@@ -318,12 +318,8 @@ if __name__ == "__main__":
     from config import SYSTEM_CONFIG, get_debug_dir
     from simulator.scene import Scene, Background, make_box, make_cylinder
 
-    scene = Scene(name="debug_geom",
-                  background=Background(z_m=SYSTEM_CONFIG['background_z_m'], rho_diffuse=0.5))
-    scene.add(make_box(1, center=[0.0, 0.0, 5.0], size_xyz=[0.5, 0.5, 0.5],
-                       rho_specular=0.6, rho_diffuse=0.35, name="HR_cube"))
-    scene.add(make_cylinder(2, center=[1.5, 0.0, 8.0], radius=0.2, height=1.8,
-                            rho_specular=0.05, rho_diffuse=0.35, name="person_pole"))
+    from simulator.scenes import s3_multi_object
+    scene = s3_multi_object(SYSTEM_CONFIG)   # 依 FOV 自動縮放 (多物體)
 
     res = raycast_scene(scene, SYSTEM_CONFIG, debug=True)
 

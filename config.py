@@ -65,7 +65,7 @@ SYSTEM_CONFIG = {
     'laser_pulse_width_ns': 5.0, # 雷射脈衝時間寬度 FWHM (ns),決定回波在時間軸上的展寬
     'peak_photons': 1e6,         # 中心 pixel 的峰值光子數 (能量標定基準)
     'beam_divergence_deg': 0.1,  # 光束發散角 (度),決定遠距離光點橫向擴張
-    'gaussian_sigma_normalized': 0.4,  # DOE 高斯能量分布 σ (normalized),line 內水平能量不均勻度
+    'gaussian_sigma_normalized': 0.675,  # DOE 高斯能量分布 σ。σ=0.675 → 中央/邊緣 intensity ≈ 3:1 (exp(0.5/σ²)=3)
 
     # --- SPAD / 感測器物理 ---
     'dead_time_ns': 20.0,        # non-paralyzable 死區時間 (ns)。觸發後此期間 detector 被遮蔽 → pile-up 根因
@@ -80,8 +80,8 @@ SYSTEM_CONFIG = {
 
     # --- Scene / 場景幾何 ---
     'background_z_m': 15.0,      # 預設背景牆距離 (m)
-    'fov_x_deg': 30.0,           # 水平視場角 (度)
-    'fov_y_deg': 30.0,           # 垂直視場角 (度)
+    'fov_x_deg': 10.0,           # 水平總視場角 (度) = 左右各 ±5°。窄 FOV:背景 15/cos(θ) 變化僅 ~6cm → 無同心圓
+    'fov_y_deg': 10.0,           # 垂直總視場角 (度) = ±5°
 
     # --- Reproducibility / 可重現性 ---
     'random_seed': 42,           # 全域亂數種子,所有隨機過程用 np.random.RandomState(seed) (CLAUDE.md §9.7)

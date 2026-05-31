@@ -7,6 +7,7 @@ from config import SYSTEM_CONFIG, OPTICS_CONFIG
 from simulator.scene import Scene, Background, make_box
 from simulator.geometry import raycast_scene
 from simulator.optics import compute_received_photons, _cook_torrance_reflectance
+from simulator.scenes import s2_single_hr
 
 
 def test_specular_drops_with_angle():
@@ -43,8 +44,7 @@ def test_grazing_specular_is_finite_and_zero():
 
 
 def test_hr_brighter_than_background():
-    sc = Scene("t", Background(z_m=15.0, rho_diffuse=0.5, roughness=0.5))
-    sc.add(make_box(1, [0.0, 0.0, 5.0], [0.5, 0.5, 0.5], 0.6, 0.35, 0.08, "HR"))
+    sc = s2_single_hr(SYSTEM_CONFIG)
     rc = raycast_scene(sc, SYSTEM_CONFIG)
     recv = compute_received_photons(rc, sc, SYSTEM_CONFIG, OPTICS_CONFIG)
     hr = recv[rc.material_id == 1].mean()
@@ -53,8 +53,7 @@ def test_hr_brighter_than_background():
 
 
 def test_received_nonneg_finite():
-    sc = Scene("t", Background(z_m=15.0, rho_diffuse=0.5, roughness=0.5))
-    sc.add(make_box(1, [0.0, 0.0, 5.0], [0.5, 0.5, 0.5], 0.6, 0.35, 0.08, "HR"))
+    sc = s2_single_hr(SYSTEM_CONFIG)
     rc = raycast_scene(sc, SYSTEM_CONFIG)
     recv = compute_received_photons(rc, sc, SYSTEM_CONFIG, OPTICS_CONFIG)
     assert np.isfinite(recv).all() and (recv >= 0).all()

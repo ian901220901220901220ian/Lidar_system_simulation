@@ -33,6 +33,17 @@ S6_DELTA_R_M = [5.0, 3.0, 2.0, 1.5, 1.0, 0.5, 0.3, 0.1]
 S6_FOREGROUND_M = 5.0
 
 
+# 場景原始以 30° FOV 設計。橫向尺寸/位置依當前 FOV 等比例縮放,使「像素覆蓋率」
+# 與原設計一致 (窄 FOV 下物體等比例縮小,才留得住周圍背景做眩光/recall 測試)。
+# 距離 (z) 與深度差 (ΔR) 不縮放 (深度與 FOV 無關)。
+_REF_FOV_DEG = 30.0
+
+
+def _s(config, lateral_m):
+    """橫向量 (x/y 位置、寬、高、半徑、間距) 依 FOV 等比例縮放。"""
+    return lateral_m * config['fov_x_deg'] / _REF_FOV_DEG
+
+
 def _background(config):
     """依 config 建立預設背景牆。"""
     return Background(z_m=config['background_z_m'],
@@ -52,7 +63,8 @@ def s1_flat_background(config) -> Scene:
 def s2_single_hr(config) -> Scene:
     """S2:背景牆 + 5m 處 50×50cm HR 方塊 (基準 glare 場景)。"""
     sc = Scene(name="s2_single_hr", background=_background(config))
-    sc.add(make_box(1, center=[0.0, 0.0, 5.0], size_xyz=[0.5, 0.5, 0.5],
+    sc.add(make_box(1, center=[0.0, 0.0, 5.0],
+                    size_xyz=[_s(config, 0.5), _s(config, 0.5), 0.5],
                     name="HR_cube", **HR_SIGN))
     return sc
 
@@ -66,14 +78,17 @@ def s3_multi_object(config) -> Scene:
     三者放不同 x 避免互相遮擋,皆落在各自距離的 FOV 內。
     """
     sc = Scene(name="s3_multi_object", background=_background(config))
-    # 5m 半寬≈1.34m:標誌放左側 x=-0.9
-    sc.add(make_plane(1, center=[-0.9, 0.0, 5.0], width_x=0.6, height_y=0.6,
+    # 標誌放左側 (x 與尺寸依 FOV 縮放,距離不變)
+    sc.add(make_plane(1, center=[_s(config, -0.9), 0.0, 5.0],
+                      width_x=_s(config, 0.6), height_y=_s(config, 0.6),
                       name="HR_sign", **HR_SIGN))
-    # 8m 半寬≈2.14m:人體柱置中 x=0
-    sc.add(make_cylinder(2, center=[0.0, 0.0, 8.0], radius=0.2, height=1.8,
+    # 人體柱置中
+    sc.add(make_cylinder(2, center=[0.0, 0.0, 8.0],
+                         radius=_s(config, 0.2), height=_s(config, 1.8),
                          name="person_pole", **MEDIUM))
-    # 12m 半寬≈3.2m:反光錐放右側 x=1.4
-    sc.add(make_cylinder(3, center=[1.4, -0.5, 12.0], radius=0.2, height=0.6,
+    # 反光錐放右側
+    sc.add(make_cylinder(3, center=[_s(config, 1.4), _s(config, -0.5), 12.0],
+                         radius=_s(config, 0.2), height=_s(config, 0.6),
                          name="HR_cone", **HR_CONE))
     return sc
 
@@ -88,11 +103,12 @@ def s5_lateral_resolution(config, range_m, gap_cm) -> Scene:
     需 range_m < background_z 才有意義。
     """
     sc = Scene(name=f"s5_R{range_m}_d{gap_cm}cm", background=_background(config))
-    stripe_w = 0.05                      # 5cm
-    half = gap_cm / 100.0 / 2.0 + stripe_w / 2.0   # stripe 中心到光軸距離
+    stripe_w = _s(config, 0.05)                          # 5cm (依 FOV 縮放)
+    half = _s(config, gap_cm / 100.0 / 2.0) + stripe_w / 2.0   # stripe 中心到光軸
     for i, x in enumerate([-half, +half]):
         sc.add(make_box(i + 1, center=[x, 0.0, range_m],
-                        size_xyz=[stripe_w, 2.0, 0.05], name=f"stripe{i+1}", **HR_SIGN))
+                        size_xyz=[stripe_w, _s(config, 2.0), 0.05],
+                        name=f"stripe{i+1}", **HR_SIGN))
     return sc
 
 
@@ -103,12 +119,14 @@ def s6_range_resolution(config, delta_r_m, foreground_m=S6_FOREGROUND_M) -> Scen
     判定 OURS 能否在 peak_1 + peak_2 同時抓到兩物體。
     """
     sc = Scene(name=f"s6_dR{delta_r_m}", background=_background(config))
-    # 前景小方塊 (部分遮擋)
-    sc.add(make_box(1, center=[0.0, 0.0, foreground_m], size_xyz=[0.3, 0.3, 0.1],
+    # 前景小方塊 (部分遮擋);橫向尺寸依 FOV 縮放,深度差 ΔR 不縮放
+    sc.add(make_box(1, center=[0.0, 0.0, foreground_m],
+                    size_xyz=[_s(config, 0.3), _s(config, 0.3), 0.1],
                     name="front_box", **HR_SIGN))
     # 後景大方塊 (邊緣露出 → 形成深度混合像素)
     sc.add(make_box(2, center=[0.0, 0.0, foreground_m + delta_r_m],
-                    size_xyz=[0.7, 0.7, 0.1], name="back_box", **HR_SIGN))
+                    size_xyz=[_s(config, 0.7), _s(config, 0.7), 0.1],
+                    name="back_box", **HR_SIGN))
     return sc
 
 

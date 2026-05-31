@@ -6,13 +6,13 @@ import pytest
 from config import SYSTEM_CONFIG, bin_to_meter, meter_to_bin
 from simulator.scene import Scene, Background, make_box
 from simulator.geometry import raycast_scene, make_intrinsics
+from simulator.scenes import s2_single_hr
 
 
 @pytest.fixture(scope="module")
 def hr_scene():
-    sc = Scene("t", Background(z_m=15.0, rho_diffuse=0.5, roughness=0.5))
-    sc.add(make_box(1, [0.0, 0.0, 5.0], [0.5, 0.5, 0.5], 0.6, 0.35, 0.08, "HR"))
-    return sc
+    # 用會依 FOV 自動縮放的 S2 builder (固定 0.5m 方塊在窄 FOV 會填滿畫面)
+    return s2_single_hr(SYSTEM_CONFIG)
 
 
 def test_hit_rate_full(hr_scene):
@@ -55,8 +55,9 @@ def test_box_pixel_count(hr_scene):
 
 def test_intrinsics_fov():
     intr = make_intrinsics(SYSTEM_CONFIG)
-    # 半 FOV 對應 tan(15°) = (W/2)/fx
-    assert (SYSTEM_CONFIG['W'] / 2) / intr.fx == pytest.approx(np.tan(np.deg2rad(15)), rel=1e-3)
+    # 半 FOV 對應 tan(fov/2) = (W/2)/fx
+    half = SYSTEM_CONFIG['fov_x_deg'] / 2
+    assert (SYSTEM_CONFIG['W'] / 2) / intr.fx == pytest.approx(np.tan(np.deg2rad(half)), rel=1e-3)
 
 
 def test_bin_meter_roundtrip():

@@ -138,13 +138,10 @@ if __name__ == "__main__":
     import sys
     sys.path.insert(0, "..")
     from config import SYSTEM_CONFIG, get_debug_dir
-    from simulator.scene import Scene, Background, make_box
     from simulator.geometry import raycast_scene
+    from simulator.scenes import s2_single_hr
 
-    scene = Scene(name="debug_gt",
-                  background=Background(z_m=SYSTEM_CONFIG['background_z_m'], rho_diffuse=0.5, roughness=0.5))
-    scene.add(make_box(1, center=[0.0, 0.0, 5.0], size_xyz=[0.5, 0.5, 0.5],
-                       rho_specular=0.6, rho_diffuse=0.35, roughness=0.08, name="HR_cube"))
+    scene = s2_single_hr(SYSTEM_CONFIG)   # 依 FOV 自動縮放的 HR 方塊 + 背景
 
     rc = raycast_scene(scene, SYSTEM_CONFIG)
     gt = build_ground_truth(scene, rc, SYSTEM_CONFIG)

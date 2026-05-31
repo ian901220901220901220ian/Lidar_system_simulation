@@ -142,10 +142,8 @@ if __name__ == "__main__":
     from simulator.geometry import raycast_scene
     from simulator.optics import compute_received_photons
 
-    scene = Scene(name="debug_spad",
-                  background=Background(z_m=SYSTEM_CONFIG['background_z_m'], rho_diffuse=0.5, roughness=0.5))
-    scene.add(make_box(1, center=[0.0, 0.0, 5.0], size_xyz=[0.5, 0.5, 0.5],
-                       rho_specular=0.6, rho_diffuse=0.35, roughness=0.08, name="HR_cube"))
+    from simulator.scenes import s2_single_hr
+    scene = s2_single_hr(SYSTEM_CONFIG)   # 依 FOV 自動縮放
 
     from config import meter_to_bin
 

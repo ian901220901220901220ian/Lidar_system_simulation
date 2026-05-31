@@ -80,8 +80,14 @@
 - ✅ S2 上:glare halo RMSE **OURS 526cm < B1 796cm**(background recall 成立),且暗邊正確標 invalid(不像 B1 亂報)。
 - ⚠️ **待調(stage 4 ROC)**:halo 未 100% 撈回;邊緣混合像素可能過度撈回(該報前景卻報背景)→ 整體中央 RMSE OURS 135 略遜 B1 110。需 K_sig / delta_T / cond 條件的 ROC sweep,且應在中央照明區評估。
 
+### 系統設定變更 (使用者要求)
+- **FOV 30° → 10°**(左右各 ±5°):背景 15/cos(θ) 變化從 1m 縮到 ~11cm → 同心圓問題消失(S1 背景近乎全平)。
+- **beam σ 0.4 → 0.675**:中央/邊緣 intensity = 3:1(原 22.8:1),解決暗邊 SNR 問題(邊緣由 4.4% → 33%)。
+- **scenes 依 FOV 等比例縮放**(`scenes._s()`):橫向尺寸/位置 × fov/30,距離不變 → 像素覆蓋率與原 30° 設計一致。
+- 效果:**OURS 現在贏 B1**(S2 中央 RMSE 106 vs 118cm、glare halo 599 vs 929cm)。
+
 ### 跨模組發現
-- **水平高斯光束** 使左右各 ~9 欄 (18/128) beam<10% → 暗邊 SNR 低,所有演算法皆不可靠;評估須限定中央照明區 (beam>0.1)。**待使用者確認** 是否加寬 beam (gaussian_sigma_normalized) 或接受縮小有效 FOV。
-- **成像同心圓** = 背景 15/cos(θ) 幾何 + bin 量化,**非** blooming;y 方向 **無** bloom (line-scan 正確),x 方向 ±4px。
+- **成像同心圓**(舊 30° FOV)= 背景 15/cos(θ) 幾何 + bin 量化,**非** blooming;y 方向 **無** bloom (line-scan 正確),x 方向 ±4px。10° FOV 後此問題消失。
+- ⚠️ **格點對齊 → 0 混合像素**:置中於 x=0 的方塊 (S2/S6) 邊緣剛好落在像素邊界 (cx=63.5 + 整數半寬) → 子光線不跨界 → mixed px=0。這是完美對齊的人工產物。**待決定**:是否將場景物體略偏離光軸 (~2.5px) 以產生真實混合邊緣 (mixed-pixel RMSE metric 需要)。GT 測試已用偏移方塊繞過。
 
 備忘:S5 在 5m 處 1px≈2cm;S6 前景小方塊嵌後景大方塊邊界形成深度雙回波。
