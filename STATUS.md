@@ -81,10 +81,12 @@
 - ⚠️ **待調(stage 4 ROC)**:halo 未 100% 撈回;邊緣混合像素可能過度撈回(該報前景卻報背景)→ 整體中央 RMSE OURS 135 略遜 B1 110。需 K_sig / delta_T / cond 條件的 ROC sweep,且應在中央照明區評估。
 
 ### 系統設定變更 (使用者要求)
-- **FOV 30° → 10°**(左右各 ±5°):背景 15/cos(θ) 變化從 1m 縮到 ~11cm → 同心圓問題消失(S1 背景近乎全平)。
-- **beam σ 0.4 → 0.675**:中央/邊緣 intensity = 3:1(原 22.8:1),解決暗邊 SNR 問題(邊緣由 4.4% → 33%)。
-- **scenes 依 FOV 等比例縮放**(`scenes._s()`):橫向尺寸/位置 × fov/30,距離不變 → 像素覆蓋率與原 30° 設計一致。
-- 效果:**OURS 現在贏 B1**(S2 中央 RMSE 106 vs 118cm、glare halo 599 vs 929cm)。
+- **FOV 30° → 10°**(總視場,左右各 ±5°):背景 15/cos(θ) 變化縮到 cm 級 → 同心圓問題消失(S1 近乎全平)。
+- **beam σ 0.4 → 0.675**:中央/邊緣 intensity = 3:1(原 22.8:1),邊緣 4.4% → 33%。
+- **背景 15m → 28m**:用滿 80 個 time bin(原 15m 只到 bin 40);max_range 30m。
+- **物體改用「目標像素寬」定尺寸**(`scenes._size_for_px()`,取代舊 `_s`):主物體 ~30px(S2 box 32px),滿足 U-net 訓練 20-40px;S5 stripe 維持 5cm 物理(細解析度特徵)。物體位置依 FOV 半寬放置。
+- **optics_constant 1e-3 → 0.01**:背景移到 28m 後重新校正(28m 為主要 Lambertian 參考)。28m walk≈-3cm(Tontini 1-3cm)、峰值 1184 ≫ ambient → 全畫面可靠;近距 HR 重度飽和 → 強 glare。
+- 效果:**OURS 贏 B1**(S2 中央 256 vs 298cm、glare halo **1035 vs 2127cm**,鬼影誤差約半)。
 
 ### 跨模組發現
 - **成像同心圓**(舊 30° FOV)= 背景 15/cos(θ) 幾何 + bin 量化,**非** blooming;y 方向 **無** bloom (line-scan 正確),x 方向 ±4px。10° FOV 後此問題消失。

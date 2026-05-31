@@ -79,7 +79,7 @@ SYSTEM_CONFIG = {
     'ambient_kcps': 3000.0,      # 背景光觸發率 (kilo-counts per second),整張共用的環境光雜訊強度
 
     # --- Scene / 場景幾何 ---
-    'background_z_m': 15.0,      # 預設背景牆距離 (m)
+    'background_z_m': 28.0,      # 預設背景牆距離 (m)。放近 max_range(30m)以用滿 80 個 time bin(15m 只用一半)
     'fov_x_deg': 10.0,           # 水平總視場角 (度) = 左右各 ±5°。窄 FOV:背景 15/cos(θ) 變化僅 ~6cm → 無同心圓
     'fov_y_deg': 10.0,           # 垂直總視場角 (度) = ±5°
 
@@ -139,7 +139,7 @@ ALGORITHM_CONFIG = {
 #   geometric_term = peak_photons * beam_weight * (R_ref / R)^2   LiDAR 1/R² 衰減
 OPTICS_CONFIG = {
     'specular_shininess': 50.0,   # 鏡面波瓣指數 n,(cosθ)^n。n 越大波瓣越窄 (越接近理想鏡面/正向才強)
-    'optics_constant': 1e-3,      # 整體光學校正常數 C_opt。經 §6.2 校正:10m Lambertian walk≈-1.8cm、15m≈-2.0cm (Tontini 1-3cm);近距物因 1/R² 變亮 pile-up 較大 (真實行為)。見 tools/calibrate_optics.py
+    'optics_constant': 0.01,      # 整體光學校正常數 C_opt。經 §6.2 校正 (背景 28m 為主要 Lambertian 參考):28m walk≈-3cm (Tontini 1-3cm)、峰值≫ambient 全畫面可靠;近距 HR 重度飽和→強 glare (真實 1/R² 動態範圍)。見 tools/calibrate_optics.py
     'reference_distance_m': 1.0,  # 1/R² 的參考距離 R_ref (m),R 以此正規化避免數值過大/過小
 }
 

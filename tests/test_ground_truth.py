@@ -15,9 +15,9 @@ def gt():
     # 尺寸依 FOV 縮放使約 24px 寬、四周留背景。
     cfg = SYSTEM_CONFIG
     intr = make_intrinsics(cfg)
-    offset_x = 2.5 / intr.fx * 5.0          # 5m 處約 2.5 px 的橫向偏移
-    size = 0.5 * cfg['fov_x_deg'] / 30.0    # 依 FOV 縮放 (同 scenes._s)
-    sc = Scene("gt_test", Background(z_m=15.0, rho_diffuse=0.5, roughness=0.5))
+    offset_x = 2.5 / intr.fx * 5.0          # 5m 處約 2.5 px 的橫向偏移 (避免格點對齊)
+    size = 28 * 5.0 / intr.fx               # 5m 處約 28px 寬
+    sc = Scene("gt_test", Background(z_m=cfg['background_z_m'], rho_diffuse=0.5, roughness=0.5))
     sc.add(make_box(1, [offset_x, 0.0, 5.0], [size, size, 0.5], 0.6, 0.35, 0.08, "HR"))
     rc = raycast_scene(sc, cfg)
     return build_ground_truth(sc, rc, cfg)

@@ -23,16 +23,18 @@ def test_hit_rate_full(hr_scene):
 
 def test_background_distance_on_axis():
     # 純背景場景,中央 pixel 距離應 = background_z (光軸上 cosθ=1)
-    sc = Scene("flat", Background(z_m=15.0, rho_diffuse=0.5))
+    bz = SYSTEM_CONFIG['background_z_m']
+    sc = Scene("flat", Background(z_m=bz, rho_diffuse=0.5))
     rc = raycast_scene(sc, SYSTEM_CONFIG)
     H, W = SYSTEM_CONFIG['H'], SYSTEM_CONFIG['W']
     center = rc.nearest_depth_map()[H // 2, W // 2]
-    assert center == pytest.approx(15.0, abs=0.05)
+    assert center == pytest.approx(bz, abs=0.05)
 
 
 def test_corner_farther_than_center():
-    # 角落距離 = 15/cosθ > 中央 15m
-    sc = Scene("flat", Background(z_m=15.0, rho_diffuse=0.5))
+    # 角落距離 = bz/cosθ > 中央 bz
+    bz = SYSTEM_CONFIG['background_z_m']
+    sc = Scene("flat", Background(z_m=bz, rho_diffuse=0.5))
     depth = raycast_scene(sc, SYSTEM_CONFIG).nearest_depth_map()
     assert depth[0, 0] > depth[SYSTEM_CONFIG['H'] // 2, SYSTEM_CONFIG['W'] // 2]
 
@@ -50,7 +52,7 @@ def test_box_pixel_count(hr_scene):
     rc = raycast_scene(hr_scene, SYSTEM_CONFIG)
     box_px = (rc.material_id[..., 0] == 1).sum()
     side = np.sqrt(box_px)
-    assert 20 < side < 30
+    assert 20 < side < 40   # 目標 ~30px (U-net 訓練需 20-40px)
 
 
 def test_intrinsics_fov():

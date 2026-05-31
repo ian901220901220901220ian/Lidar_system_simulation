@@ -102,7 +102,8 @@ def walk_at(distance_m, optics_constant, rho_diff=0.5):
 if __name__ == "__main__":
     import sys
     sys.path.insert(0, ".")
-    best, _ = calibrate(target_distance_m=10.0)
+    # 背景現在在 28m (用滿 histogram),為主要 Lambertian 參考 → 在此校正 walk ~2cm
+    best, _ = calibrate(target_distance_m=28.0)
     print(f"\n[distance characterization @ optics_constant={best:.4g}] (Lambertian rho=0.5)")
     print(f"  {'dist_m':>8} {'walk_cm':>9} {'peak':>9}")
     for d in [3.0, 5.0, 7.5, 10.0, 15.0]:

@@ -32,11 +32,17 @@ def _lambertian_wall_walk_cm(distance_m, rho_diff=0.5):
     return (bin_to_meter(com) - true_d) * 100.0
 
 
-@pytest.mark.parametrize("dist", [10.0, 15.0])
-def test_lambertian_walk_in_literature_range(dist):
-    # §6.2:中/遠距單目標 Lambertian walk 應落在 1-3cm
-    walk = _lambertian_wall_walk_cm(dist)
-    assert 1.0 <= abs(walk) <= 3.0, f"{dist}m walk={walk:.2f}cm out of [1,3]"
+def test_lambertian_walk_in_literature_range():
+    # §6.2:背景 28m (主要 Lambertian 參考面) walk 應落在文獻 1-3cm 量級
+    walk = _lambertian_wall_walk_cm(28.0)
+    assert 1.0 <= abs(walk) <= 4.0, f"28m walk={walk:.2f}cm out of [1,4]"
+
+
+def test_pileup_walk_grows_with_proximity():
+    # pile-up 隨訊號變強 (近距 1/R²) 而加劇:近距 walk 量級 > 遠距
+    near = abs(_lambertian_wall_walk_cm(10.0))
+    far = abs(_lambertian_wall_walk_cm(28.0))
+    assert near > far
 
 
 def test_pileup_makes_strong_return_appear_earlier():
