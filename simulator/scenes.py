@@ -31,6 +31,11 @@ HR_CONE = dict(rho_specular=0.55, rho_diffuse=0.35, roughness=0.10)   # rho 0.90
 MEDIUM = dict(rho_specular=0.05, rho_diffuse=0.35, roughness=0.40)    # rho 0.40
 WALL = dict(rho_specular=0.0, rho_diffuse=0.50, roughness=0.50)       # rho 0.50
 
+# automotive-flavored library materials (the glare sources are the retroreflective ones)
+RETRO = dict(rho_specular=0.70, rho_diffuse=0.25, roughness=0.05)     # rho 0.95 retroreflector (plate/sign sheeting): strong near-normal glare
+PERSON = dict(rho_specular=0.05, rho_diffuse=0.30, roughness=0.50)    # rho 0.35 clothing (diffuse)
+POLE = dict(rho_specular=0.10, rho_diffuse=0.20, roughness=0.30)      # rho 0.30 metal pole/post
+
 # --- sweep ranges (CLAUDE.md 7) ---
 S4_AMBIENT_KCPS = [100.0, 300.0, 1000.0, 3000.0, 10000.0, 30000.0, 100000.0]
 S5_RANGES_M = [3.0, 5.0, 7.5, 10.0, 15.0]
@@ -180,6 +185,59 @@ def iter_benchmark_scenes(config):
     # S6: range resolution sweep
     for dR in S6_DELTA_R_M:
         yield f"s6_dR{dR}", s6_range_resolution(config, dR), {}
+
+
+# =============================================================================
+# Randomized realistic scenes (for the dataset; automotive-flavored)
+# =============================================================================
+# Object library: traffic signs and reflector panels (retroreflective HR -> glare
+# sources), people (diffuse), poles. No mandatory background wall (open-road allowed).
+# Cars/roads are intentionally omitted (too complex for plane/box/cylinder primitives).
+OBJECT_LIBRARY = ["traffic_sign", "hr_reflector", "person", "pole"]
+
+
+def _place_x(rng, config, distance_m, obj_half_w):
+    """Random lateral x within the FOV half-width at this distance (object stays in frame)."""
+    lim = max(_fov_half_width_m(config, distance_m) - obj_half_w, 0.0)
+    return float(rng.uniform(-lim, lim))
+
+
+def _add_random_object(sc, rng, config, obj_id):
+    """Sample one object from the library and add it to the scene."""
+    typ = rng.choice(OBJECT_LIBRARY)
+    if typ == "traffic_sign":
+        d = float(rng.uniform(8.0, 24.0)); w = float(rng.uniform(0.4, 0.8))
+        x = _place_x(rng, config, d, w / 2); y = float(rng.uniform(-0.3, 0.6))
+        sc.add(make_plane(obj_id, [x, y, d], w, w, name=f"sign{obj_id}", **RETRO))
+    elif typ == "hr_reflector":
+        d = float(rng.uniform(5.0, 22.0)); w = float(rng.uniform(0.15, 0.35))
+        x = _place_x(rng, config, d, w / 2); y = float(rng.uniform(-0.5, 0.2))
+        sc.add(make_box(obj_id, [x, y, d], [w, w * 1.5, 0.1], name=f"reflector{obj_id}", **RETRO))
+    elif typ == "person":
+        d = float(rng.uniform(10.0, 25.0)); r = float(rng.uniform(0.2, 0.3)); h = float(rng.uniform(1.5, 1.9))
+        x = _place_x(rng, config, d, r)
+        sc.add(make_cylinder(obj_id, [x, 0.0, d], r, h, name=f"person{obj_id}", **PERSON))
+    else:  # pole
+        d = float(rng.uniform(8.0, 25.0))
+        x = _place_x(rng, config, d, 0.05)
+        sc.add(make_cylinder(obj_id, [x, 0.0, d], 0.05, 2.0, name=f"pole{obj_id}", **POLE))
+
+
+def random_scene(rng, config, name="rand", max_objects=4):
+    """
+    Build a random automotive-flavored scene (signs / reflectors / people / poles).
+    Background is usually a far wall (24-30m); ~30% of scenes are "open road" (wall
+    pushed beyond max_range so those pixels see only ambient = sky/open).
+    """
+    if rng.random() < 0.7:
+        bz = float(rng.uniform(24.0, 30.0))
+    else:
+        bz = 45.0   # open road / sky: beyond max_range -> no background echo
+    sc = Scene(name=name, background=Background(z_m=bz, **WALL))
+    n = int(rng.randint(1, max_objects + 1))
+    for k in range(n):
+        _add_random_object(sc, rng, config, k + 1)
+    return sc
 
 
 def draw_topdown_schematic(ax, scene: Scene, config):

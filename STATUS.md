@@ -70,8 +70,13 @@
 | `tools/inspect_blooming.py` | ✅ | 確認 y 方向無 bloom、同心圓=幾何 |
 | `tools/inspect_ours.py` | ✅ | OURS 中間量診斷 + K_sig sweep |
 
-**尚未開始**:`b2_oscfar` / `b3_udf` / `b4_pointnet`、`training/`、`evaluation/`。
-測試:`pytest tests/ -q` → **40 passed**。
+| `simulator/scenes.py` (random) | ✅ | `random_scene()` 隨機真實場景(號誌/反光板 RETRO/人/桿,可開放道路無牆);材質庫 RETRO/PERSON/POLE |
+| `training/dataset.py` | ✅ | 生成/快取/載入 dataset(每場景存 histogram+GT 為壓縮 npz ~1.4MB、manifest.json、train/val/test split);`python -m training.dataset --num_scenes N --preview` |
+| `tools/verify_figures.py` | ✅ | OURS/B1 各 7 檢查的 PASS 標註驗證圖 → results/debug/verify/ |
+
+**尚未開始**:`b2_oscfar` / `b3_udf` / `b4_pointnet`、`training/train_b4.py`、`evaluation/`。
+測試:`pytest tests/ -q` → **44 passed**(含 dataset roundtrip)。
+**Dataset**:`data/`(gitignore)快取場景;驗證/評估從此載入,不重 gen。S2/S6 置中物體已偏移半像素(有 mixed pixels)。
 
 ### OURS 現況與已知議題
 - ✅ 機制正確(乾淨雙回波單元測試:正確撈回背景)。
