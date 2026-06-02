@@ -88,10 +88,32 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
     # --- 1. signal temporal profile ---
     signal = _build_signal_volume(rc, received, config)       # (H,W,T) photons/pulse
 
-    # --- 2. spatial blooming (line-scan, horizontal PSF) ---
+    # --- 2. spatial blooming (line-scan, horizontal PSF): intensity-gated + energy-dependent ---
     sx, sy = config['psf_sigma_x_px'], config['psf_sigma_y_px']
-    if sx > 0 or sy > 0:
-        # blur only in space (H,W); no blur along time (T)
+    bloom_thr = config.get('bloom_threshold_photons', 0.0)
+    if (sx > 0 or sy > 0) and bloom_thr > 0:
+        # Optical blooming is a high-intensity lens imperfection:
+        #   (a) GATED  - only pixels whose peak signal exceeds bloom_thr spread; weak
+        #                echoes (e.g. the far background wall) must NOT bloom and create
+        #                spurious neighbor echoes.
+        #   (b) ENERGY-DEPENDENT - BRIGHTER sources scatter WIDER, so the PSF sigma grows
+        #                with intensity. Implemented as intensity shells (multiples of the
+        #                threshold) with increasing sigma; each pixel uses the sigma of its
+        #                brightest qualifying shell. Energy-conserving (each shell blur
+        #                redistributes; dim pixels keep their echo). Blur in x only (T fixed).
+        peak = signal.max(axis=-1, keepdims=True)                          # (H,W,1)
+        shells = ((1.0, 0.5), (10.0, 1.0), (100.0, 1.5))                   # (thr_multiple, sigma_multiple)
+        shell_idx = np.zeros(peak.shape, dtype=np.int8)
+        for i, (tm, _sm) in enumerate(shells):
+            shell_idx = np.where(peak > bloom_thr * tm, i + 1, shell_idx)
+        spread = np.zeros_like(signal)
+        for i, (_tm, sm) in enumerate(shells):
+            band = np.where(shell_idx == i + 1, signal, 0.0)
+            spread += (gaussian_filter(band, sigma=(sy, sx * sm, 0.0),
+                                       mode='constant', cval=0.0) - band)
+        signal = signal + spread
+    elif sx > 0 or sy > 0:
+        # legacy uniform blur (blooms everything, including weak background)
         signal = gaussian_filter(signal, sigma=(sy, sx, 0.0), mode='constant', cval=0.0)
 
     # --- 3. per-pulse, per-bin expected detections lam ---

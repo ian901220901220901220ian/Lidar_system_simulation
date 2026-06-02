@@ -28,14 +28,16 @@ class B1StrongestEcho(AlgorithmBase):
     """
     B1 Strongest-Echo: per-pixel histogram argmax.
 
-    Args:
-        noise_threshold : count threshold; below it the pixel is invalid (no echo)
+    Real hardware always emits a depth (there is no "invalid pixel" output), so
+    every pixel is valid - under pure noise the argmax is just garbage. This is
+    the honest naive baseline. noise_threshold is kept for API compatibility but
+    no longer gates the output.
     """
     name = "B1_strongest"
     category = AlgorithmCategory.PRE_PROCESSING
 
     def __init__(self, noise_threshold: float = 50.0):
-        self.noise_threshold = noise_threshold
+        self.noise_threshold = noise_threshold  # deprecated: no longer gates output
 
     def process_frame(self, histogram: np.ndarray) -> FrameResult:
         """
@@ -45,9 +47,8 @@ class B1StrongestEcho(AlgorithmBase):
         depth_bin = np.argmax(histogram, axis=-1)          # (H, W)
         depth_map = bin_to_meter(depth_bin).astype(np.float64)
 
-        peak_count = np.max(histogram, axis=-1)            # (H, W)
-        valid_mask = peak_count > self.noise_threshold
-
+        # hardware always outputs -> every pixel valid (garbage under pure noise)
+        valid_mask = np.ones((H, W), dtype=bool)
         glare_flag = np.zeros((H, W), dtype=bool)
 
         return FrameResult(

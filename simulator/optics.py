@@ -107,7 +107,10 @@ def compute_received_photons(rc: RaycastResult, scene: Scene, config,
     geometric_term = config['peak_photons'] * beam * falloff * optics_config['optics_constant']
 
     diffuse_recv = diffuse_term * geometric_term
-    specular_recv = specular_term * geometric_term
+    # specular_scale lowers ONLY the specular (reflected) energy of glossy/HR objects;
+    # the diffuse (scattering) term - which the background wall relies on - is untouched.
+    # This de-saturates HR objects / their blooming halo WITHOUT dimming the wall.
+    specular_recv = specular_term * geometric_term * optics_config.get('specular_scale', 1.0)
     received = diffuse_recv + specular_recv
 
     # zero misses + clean inf/nan

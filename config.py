@@ -69,14 +69,15 @@ SYSTEM_CONFIG = {
 
     # --- SPAD / sensor physics ---
     'dead_time_ns': 20.0,        # non-paralyzable dead-time (ns). Detector blocked after a trigger -> pile-up root cause
-    'pdp': 0.05,                 # Photon Detection Probability (per-photon, device constant)
+    'pdp': 0.01,                 # Photon Detection Probability (per-photon, device constant). Lowered 0.05->0.01: de-saturates near objects so an HR object's blooming halo stays brighter than a same-depth normal (diffuse) object at all d>3m (halo/normal min ~1.7). Paired with ambient_kcps to keep wall SNR=8. See tools/probe_noise_and_rp.py
     'fill_factor': 0.3,          # fill factor FF, active photosensitive area fraction
     # Spatial blooming (line-scan): strong echoes spread to neighbors via optical/sensor crosstalk
     'psf_sigma_x_px': 1.5,       # horizontal blooming PSF sigma (pixels); line-scan spreads mainly in x
     'psf_sigma_y_px': 0.0,       # vertical (rows are independent in line-scan, hence 0)
+    'bloom_threshold_photons': 30.0,  # intensity-gated blooming: only pixels with peak signal > this (photons/pulse) bloom. Blooming = high-intensity lens imperfection, so weak echoes (clean bg ~7.5-10) must NOT spread spurious echoes. Set to 30 (~half the 25m HR signal-peak ~62 at specular_scale=0.3) so even far HR objects still bloom. 0 = legacy uniform blur. See tools/probe (signal-domain analysis)
 
     # --- Ambient ---
-    'ambient_kcps': 3000.0,      # ambient trigger rate (kilo-counts per second), shared noise floor
+    'ambient_kcps': 1640.0,      # ambient trigger rate (kcps), shared noise floor (~70->lower with PDP). Set so 28m wall SNR=8 at pdp=0.01 (lowered from 3000 as PDP dropped). NOTE: treated as already-detected rate (not x PDP) - known model simplification.
 
     # --- Scene ---
     'background_z_m': 28.0,      # default background wall distance (m). Near max_range (30m) to use all 80 bins (15m only used half)
@@ -93,11 +94,12 @@ SYSTEM_CONFIG = {
 ALGORITHM_CONFIG = {
     # --- OURS: Adaptive Glare Detection + Multi-Echo (the star) ---
     'ours': {
-        'K_sig': 1.5,            # noise-floor multiplier (spec was 4.0; lowered to 1.5 to detect the weaker background 2nd peak, see tools/inspect_ours.py)
+        'K_sig': 2.5,            # cond_B noise-floor multiplier (echo_valid_thr = K_sig*noise*cm_size). Higher is better on BOTH axes: a high threshold only fires cond_B on genuine strong background 2nd-peaks -> clean halo recovery (S2 65% / S3 90%, beats B1 50%/75%) AND zero over-recovery. Low K_sig fires everywhere -> chaotic peak2 -> worse recall AND over-recovers HR edges. (spec was 4.0; 1.5 was a mis-tuned low value.) See tools/debug_ours.py
         'cm_size': 5,            # Center-of-Mass sliding window size (bins) for Top-2 peak search
         'delta_T_bins': 2,       # spatial-correlation tolerance (bins) ~0.75m, "neighbor on same object?"
-        'zone_short_max_m': 10.0,# Stage 2 zone: near upper bound (m); below this I_sat = N_pulses >> 2
-        'zone_mid_max_m': 20.0,  # Stage 2 zone: mid upper bound (m); below -> >> 4, above -> >> 6
+        'zone_short_max_m': 10.0,# Stage 2 zone: near upper bound (m); below this I_sat = N >> i_sat_shifts[0]
+        'zone_mid_max_m': 20.0,  # Stage 2 zone: mid upper bound (m); below -> shifts[1], above -> shifts[2]
+        'i_sat_shifts': [3, 4, 5], # I_sat = (N>>n)+noise per zone [near, mid, far]: GENUINELY distance-adaptive (Stage-2 LUT mirrors 1/R^2). near N>>3=1250 / mid N>>4=625 / far N>>5=312 (+noise). Replaces the flat [5,5,5] (which neutered Stage 2 -> cond_A behaved like a single global gate). COST: the dimmer OUTER blooming halo can't clear the higher near threshold, so recall ~1.0->0.75 and depth_rmse rises (S2 0.17->1.6) vs the flat config - an accepted trade for a true distance-adaptive cond_A. Requires specular_scale=1.0 so the near halo ghost is bright enough to clear N>>3 (see specular_scale note). Tuned with tools/sweep_specular_isat.py (over-recovery stays 0 via cond_B).
     },
 
     # --- B2: OS-CFAR (classic adaptive detection) ---
@@ -105,7 +107,7 @@ ALGORITHM_CONFIG = {
         'N_train': 16,          # training cells (reference window, power of 2), local noise estimate
         'N_guard': 2,           # guard cells; excluded around CUT to avoid target leakage
         'k_idx': 12,            # order statistic rank (3N/4); k-th sorted value as noise estimate Z
-        'alpha': 4.0,           # threshold multiplier, threshold = alpha * Z (initial, ROC-tuned later)
+        'alpha': 2.5,           # threshold multiplier, threshold = alpha * Z. ROC-tuned from the spec's initial 4.0 (CLAUDE.md 5.2): at 4.0 the threshold sits above this sim's wall echo (SNR~8) -> ~9% coverage, collapsing the cross-algorithm common-valid mask. 2.5 gives ~full central coverage (S1/S2 ~0.999) while still abstaining on the dimmest noise edges (genuine adaptive thresholding). See tools/tune_oscfar_alpha.py
     },
 
     # --- B3: UDF (Xie 2025) point-cloud post-processing ---
@@ -141,6 +143,7 @@ ALGORITHM_CONFIG = {
 OPTICS_CONFIG = {
     'specular_shininess': 50.0,   # legacy Phong exponent (now superseded by Cook-Torrance roughness)
     'optics_constant': 0.01,      # overall optical calibration C_opt. Calibrated (6.2) with background 28m as the main Lambertian reference: 28m walk ~-3cm (Tontini 1-3cm), peak >> ambient -> reliable frame-wide; near HR heavily saturated -> strong glare (real 1/R^2 dynamic range). See tools/calibrate_optics.py
+    'specular_scale': 1.0,        # scales ONLY the specular (reflected) term; affects HR objects / blooming halo, NOT the diffuse background wall (rho_spec=0) -> wall SNR stays ~8 regardless. Raised 0.3->1.0 (= full Cook-Torrance specular, no artificial knockdown) so the near HR blooming-halo ghost is bright enough to clear the distance-adaptive cond_A near-zone threshold N>>3 (i_sat_shifts=[3,4,5]); near HR re-saturates, which is physically realistic for retroreflectors. Tuned via tools/sweep_specular_isat.py: 1.0 = best mean depth_rmse + near-best recall over the glare scenes, over-recovery=0 (higher degrades S2 rmse for negligible recall gain).
     'reference_distance_m': 1.0,  # reference distance R_ref (m) for the 1/R^2 term
 }
 

@@ -24,13 +24,14 @@ def test_category_pre():
 
 
 def test_i_sat_bitshift_zones():
-    # I_sat via bit-shift: near <10m -> N>>2, 10-20m -> N>>4, >20m -> N>>6
-    algo = OursAdaptiveGlare(); algo._N_pulses = 10000
+    # I_sat = (N>>n) + noise_level, per-zone shifts; test the formula with explicit shifts
+    algo = OursAdaptiveGlare(); algo._N_pulses = 10000; algo.i_sat_shifts = [2, 4, 6]
     bins = np.array([[13, 40, 60]])           # ~4.9m, ~15m, ~22.5m
-    i_sat = algo._i_sat(bins)
-    assert i_sat[0, 0] == 10000 >> 2
-    assert i_sat[0, 1] == 10000 >> 4
-    assert i_sat[0, 2] == 10000 >> 6
+    noise = np.array([[5.0, 5.0, 5.0]])
+    i_sat = algo._i_sat(bins, noise)
+    assert i_sat[0, 0] == (10000 >> 2) + 5.0
+    assert i_sat[0, 1] == (10000 >> 4) + 5.0
+    assert i_sat[0, 2] == (10000 >> 6) + 5.0
 
 
 def test_top2_orders_and_refines_positions():
@@ -69,10 +70,10 @@ def test_no_glare_on_single_echo():
 
 
 def test_weak_far_peak_not_recovered_without_saturation():
-    # near peak not saturated (count below I_sat) -> cond_A False -> do not recover, report near peak
+    # near peak below I_sat=(N>>5)+noise (~332 here) -> cond_A False -> do not recover,
+    # report near peak, even though the far peak passes cond_B.
     H, W, T = 8, 8, SYSTEM_CONFIG['T']
-    # near_cnt below the CoM scale of N>>2=2500
-    h = _two_echo_hist(H, W, T, near_bin=13, far_bin=40, near_cnt=400, far_cnt=200)
+    h = _two_echo_hist(H, W, T, near_bin=13, far_bin=40, near_cnt=280, far_cnt=250)
     fr = OursAdaptiveGlare().run(h, dict(SYSTEM_CONFIG, H=H, W=W))
     assert not fr.glare_flag.any()
     assert np.allclose(fr.depth_map[1:-1, 1:-1], bin_to_meter(13), atol=bin_to_meter(1))

@@ -45,15 +45,32 @@ class OursAdaptiveGlare(AlgorithmBase):
         self.delta_T = p['delta_T_bins']
         self.zone_short_max_m = p['zone_short_max_m']
         self.zone_mid_max_m = p['zone_mid_max_m']
+        self.i_sat_shifts = p.get('i_sat_shifts', [2, 4, 6])   # N>>n per distance zone (tunable)
         # N_pulses for I_sat (Stage 2); set from config in run(), else fallback
         self._N_pulses = None
+        self._ambient_floor = None   # known ambient count/bin; set from config in run()
 
     # ---------- Stage 0 ----------
     def _noise_floor(self, h):
-        """Per-pixel robust noise floor = min(mean of first 10 bins, mean of last 10 bins).
-        (In hardware use a power-of-2 window 8/16 for a bit-shift mean; spec uses 10 here.)"""
-        nf = np.minimum(h[..., :10].mean(axis=-1), h[..., -10:].mean(axis=-1))
-        return nf  # (H, W)
+        """Noise floor = the (known/measured) ambient count per bin.
+
+        A real SPAD measures its ambient/dark count rate by calibration, so the floor
+        is KNOWN - we don't estimate it from histogram bins. The old first/last-10
+        estimate failed at near range: a near object's echo lands at bin ~7 (inside the
+        first window) and the far background at bin ~75 (inside the last window), so both
+        windows are contaminated by real signal -> the floor is over-estimated -> the true
+        background 2nd peak gets filtered out by cond_B (no recovery). Using the flat
+        ambient count avoids that entirely.
+
+        self._ambient_floor (= ambient_kcps*1e3*bin_width*N) is set in run(); when absent
+        (e.g. process_frame called directly) fall back to the min-over-8-bin-windows
+        estimate, which also picks a signal-free window."""
+        H, W, T = h.shape
+        if self._ambient_floor is not None:
+            return np.full((H, W), self._ambient_floor, dtype=np.float64)
+        nwin = T // 8
+        win = h[..., :nwin * 8].reshape(H, W, nwin, 8)
+        return win.mean(axis=-1).min(axis=-1)
 
     # ---------- Stage 1 ----------
     def _sliding_com_sum(self, h):
@@ -68,27 +85,37 @@ class OursAdaptiveGlare(AlgorithmBase):
 
     def _top2_peaks(self, S, echo_valid_thr):
         """
-        Find the top-2 local maxima of S above echo_valid_thr (by count), no sorting.
-        Returns: peak1_idx, peak1_val, peak2_idx, peak2_val (each (H,W));
-                 where no valid peak exists, val = _NEG. idx is the S-domain window start.
+        peak_1 = strongest CoM window, ALWAYS output (no validity gate). Real
+                 hardware always emits a depth; under pure noise this is the
+                 strongest fluctuation = garbage, exactly like B1's argmax.
+        peak_2 = strongest OTHER local maximum ABOVE echo_valid_thr - the
+                 glare / background-recovery candidate. Echo validity gates ONLY
+                 peak_2 (i.e. only the glare-suppression decision), per the
+                 hardware reality that there is no "invalid pixel" output.
+
+        Returns peak1_idx, peak1_val, peak2_idx, peak2_val (each (H,W)); peak2
+        val = _NEG where no valid 2nd echo exists. No sorting.
         """
         H, W, nb = S.shape
         thr = echo_valid_thr[..., None]                              # (H,W,1)
+
+        # --- peak_1: global argmax of the CoM sum, NO threshold -> always exists ---
+        peak1_idx = np.argmax(S, axis=-1)                           # (H,W)
+        peak1_val = np.take_along_axis(S, peak1_idx[..., None], axis=-1)[..., 0]
+
+        # --- peak_2: strongest local maximum above echo_valid_thr, away from peak_1 ---
         # local maxima (inner b in 1..nb-2). A narrow echo under the cm window forms a flat top,
         # so use "strict rise, non-strict fall": S[b]>S[b-1] & S[b]>=S[b+1] -> one peak at the left edge of a plateau.
         is_peak = np.zeros_like(S, dtype=bool)
         inner = (S[..., 1:-1] > S[..., :-2]) & (S[..., 1:-1] >= S[..., 2:]) & (S[..., 1:-1] > thr)
         is_peak[..., 1:-1] = inner
-
         peak_S = np.where(is_peak, S, _NEG)                          # (H,W,nb)
-        peak1_idx = np.argmax(peak_S, axis=-1)                       # (H,W)
-        peak1_val = np.take_along_axis(peak_S, peak1_idx[..., None], axis=-1)[..., 0]
-
-        # mask out peak1, take the runner-up (second scan; not a sort)
-        peak_S2 = peak_S.copy()
-        np.put_along_axis(peak_S2, peak1_idx[..., None], _NEG, axis=-1)
-        peak2_idx = np.argmax(peak_S2, axis=-1)
-        peak2_val = np.take_along_axis(peak_S2, peak2_idx[..., None], axis=-1)[..., 0]
+        # exclude a guard window around peak_1 so peak_2 is a DISTINCT (farther) echo
+        b = np.arange(nb)
+        near_peak1 = np.abs(b[None, None, :] - peak1_idx[..., None]) <= self.cm_size
+        peak_S = np.where(near_peak1, _NEG, peak_S)
+        peak2_idx = np.argmax(peak_S, axis=-1)
+        peak2_val = np.take_along_axis(peak_S, peak2_idx[..., None], axis=-1)[..., 0]
         return peak1_idx, peak1_val, peak2_idx, peak2_val
 
     def _refine_bin(self, h, win_start):
@@ -101,16 +128,21 @@ class OursAdaptiveGlare(AlgorithmBase):
         return win_start + np.argmax(wv, axis=-1)
 
     # ---------- Stage 2 ----------
-    def _i_sat(self, peak1_center_bin):
-        """Distance-adaptive saturation threshold (bit-shift, mirrors 1/R^2 falloff)."""
+    def _i_sat(self, peak1_center_bin, noise_floor):
+        """Distance-adaptive saturation threshold = (N >> n) + noise_level.
+
+        Digital-friendly: bit-shift of the pulse count + the measured noise floor (no
+        division, no arbitrary constants). 3 distance zones mirror the 1/R^2 falloff;
+        the + noise_floor keeps the far-zone threshold above the ambient floor (N>>6
+        alone is tiny). A peak-bin count above I_sat means '>~25% / 6.25% / 1.5% of
+        pulses triggered here' -> too bright for a normal target -> halo candidate."""
         d = bin_to_meter(peak1_center_bin)                           # (H,W) m
         N = self._N_pulses
-        i_short = N >> 2     # 25%
-        i_mid = N >> 4       # 6.25%
-        i_far = N >> 6       # 1.5%
-        i_sat = np.where(d < self.zone_short_max_m, i_short,
-                         np.where(d < self.zone_mid_max_m, i_mid, i_far))
-        return i_sat.astype(np.float64)
+        n0, n1, n2 = self.i_sat_shifts                               # tunable per-zone shifts
+        base = np.where(d < self.zone_short_max_m, N >> n0,          # near zone
+                        np.where(d < self.zone_mid_max_m, N >> n1,   # mid zone
+                                 N >> n2))                           # far zone
+        return base.astype(np.float64) + noise_floor
 
     # ---------- main ----------
     def process_frame(self, histogram):
@@ -136,11 +168,14 @@ class OursAdaptiveGlare(AlgorithmBase):
         with np.errstate(divide='ignore', invalid='ignore'):
             energy_ratio = np.where(has_peak2, p2_val / np.maximum(p1_val, 1.0), 0.0)
 
-        # Stage 2
-        i_sat = self._i_sat(p1_bin)
+        # Stage 2: distance-adaptive I_sat = (N>>n) + noise; compare the SINGLE-BIN peak
+        # count (= fraction of pulses triggered in the peak bin) so the 25%/6.25%/1.5%
+        # zone semantics hold.
+        p1_count = np.take_along_axis(h, p1_bin[..., None], axis=-1)[..., 0]   # (H,W)
+        i_sat = self._i_sat(p1_bin, noise_floor)
 
         # Stage 3 conditions
-        cond_A = has_peak1 & (p1_val > i_sat)                         # main peak saturated
+        cond_A = has_peak1 & (p1_count > i_sat)                       # peak bin too bright -> halo candidate
         cond_B = has_peak2 & (p2_val > echo_valid_thr)               # 2nd peak above noise
 
         # cross-channel: does a neighbor's peak_1.bin hit the same object? (|delta bin| <= delta_T)
@@ -160,8 +195,10 @@ class OursAdaptiveGlare(AlgorithmBase):
         # Decision
         depth_bin = np.where(glare, p2_bin, p1_bin)
         depth_map = bin_to_meter(depth_bin).astype(np.float64)
-        valid_mask = has_peak1
-        glare_flag = glare & valid_mask
+        # Hardware always emits a depth: no "invalid pixel". peak_1 always exists,
+        # so every pixel is valid (garbage under pure noise, like B1).
+        valid_mask = np.ones((H, W), dtype=bool)
+        glare_flag = glare
 
         return FrameResult(
             depth_map=depth_map,
@@ -178,6 +215,9 @@ class OursAdaptiveGlare(AlgorithmBase):
 
     def run(self, input_data, config):
         self._N_pulses = int(config['laser_pulses'])
+        # known ambient count per bin (measured device/scene calibration), used as the noise floor
+        self._ambient_floor = (config['ambient_kcps'] * 1e3
+                               * config['bin_width_ns'] * 1e-9 * config['laser_pulses'])
         return super().run(input_data, config)
 
     def estimate_latency_us(self, H, W, T):

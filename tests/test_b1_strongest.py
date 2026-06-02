@@ -33,14 +33,15 @@ def test_argmax_picks_known_peak():
     assert fr.valid_mask.all()
 
 
-def test_noise_threshold_marks_invalid():
-    # everything below threshold -> invalid pixels, depth = nan
+def test_always_outputs_a_depth():
+    # Hardware reality: there is no "invalid pixel". Even a weak/noise-only
+    # histogram still produces a depth (garbage argmax), every pixel valid.
     H, W, T = 4, 4, SYSTEM_CONFIG['T']
     hist = np.full((H, W, T), 10.0)
     cfg = dict(SYSTEM_CONFIG, H=H, W=W)
     fr = B1StrongestEcho(noise_threshold=50.0).run(hist, cfg)
-    assert not fr.valid_mask.any()
-    assert np.isnan(fr.depth_map).all()
+    assert fr.valid_mask.all()
+    assert np.isfinite(fr.depth_map).all()
 
 
 def test_glare_flag_all_false():
