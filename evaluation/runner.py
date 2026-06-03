@@ -83,11 +83,11 @@ def _build_canonical_scene(scene_name, config):
     if scene_name == "s3_multi_object":
         return scene_lib.s3_multi_object(config), {}
     if scene_name == "s4_ambient_sweep":
-        # representative case: S2 geometry at a mid-high ambient (10000 kcps).
-        # NOT the worst case (100000 kcps) - there OURS abstains on ~92% of pixels
-        # (all-white depth map) and the metric, restricted to valid pixels, becomes
-        # uninformative. The full ambient sweep is analyzed separately.
-        return scene_lib.s2_single_hr(config), {"ambient_kcps": 10000.0}
+        # representative case: S2 geometry at ambient 20000 kcps - a heavy-degradation
+        # point just past the knee (wall SNR drops toward ~0; wall fully washes out into
+        # noise at >=30000). The full degradation curve (100 -> 100000 kcps) is the proper
+        # S4 analysis: evaluation/sweeps.py --ambient.
+        return scene_lib.s2_single_hr(config), {"ambient_kcps": 20000.0}
     if scene_name == "s5_lateral_res":
         # representative: 5 m range, 10 cm gap (mid of the sweep)
         return scene_lib.s5_lateral_resolution(config, 5.0, 10), {}

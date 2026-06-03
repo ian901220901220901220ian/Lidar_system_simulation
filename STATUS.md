@@ -24,6 +24,9 @@
 - ✅ `results/benchmark.csv` + `REPORT.md` + **全部 figures 已用新 config 重生**(現況;先前一度只重生了 report_summary,plots.py 那批漏跑 → 已補)。⚠️ **僅 `data/` dataset 仍是舊 config,需重生。**
 7. **🔑 一鍵生全部圖**:`python -m evaluation.report --with-plots`(先跑 plots.py 全套含 depth maps,再生 report_summary + REPORT.md)。⚠️ 前提:`benchmark.csv` 要先是新的(config 改過先 `runner --all`)。`tools/` 的診斷圖(debug_ours/probe_*/scenes_topdown)不屬此管線,不會跟著重生。
 8. **report/plots 指標集改版**(本輪):RMSE 只留**全圖一個**(砍 mixed/edge 分區版);**加 mIoU + latency + FLOPs** 進圖;`background_recall` 退到 CSV/表格(S1 無眩光為 nan,圖中改用 `blooming_width` 呈現同一抑制效果);砍 `edge_mae`/`ghost_point_count`。latency/FLOPs 為每場景定值 → 「每演算法單柱」呈現(report 下排)。
+9. **🔑 echo 抽取改質心法 CoM**(對齊硬體 `TDC_platform_v5.v`):原本 B1/OURS 用「窗內 argmax」,改成「找滑動窗總數最大 → 窗內 center-of-mass」(硬體有專用 `divider_selector` 做 weight_sum/window_cnt → cm_bias)。共用 helper 在 `base.py`(`sliding_window_sum` + `com_bin`)。**硬體的 glare 決策(edge-deletion)使用者明確說是錯的,不採用**;Python 的 cond_A/B/C 維持不動,看硬體只為確認 CoM。
+10. **🔑 B1 重新定義**:B1 = **「使用者原本的 TDC 平台、但關掉抗炫光」**,所以也用 CoM 抽 echo(與 OURS 同一套 `base` 抽取),只差 OURS 多了 glare 切換。→ 非眩光像素 B1≡OURS,差異**純粹**來自抗炫光。(不再是 naive argmax。)cm_size 維持 5(硬體=4,僅記錄不動;CoM 是「方法」,cm_size 是調過的超參)。
+11. **S4 改完整 ambient sweep**(`evaluation/sweeps.py --ambient`):100→100000 kcps 畫 RMSE + coverage 雙panel(`results/figures/s4_ambient_sweep.png`)。結論:**牆在 ≥30000 才被洗成亂碼**(SNR<0);10000 是 OURS 優勢消失的拐點(SNR~9);OURS 在 1000–3000 領先最大。**benchmark S4 representative = 20000**(重度退化點:B1=OURS=10.66、B2 coverage 0.08)。
 
 ---
 
@@ -52,9 +55,9 @@
 
 ## 2. 已完成檔案
 **simulator/**:`scene`(+roughness 欄位)、`geometry`(解析 raycasting、內參、beam profile)、`optics`(Lambertian + Cook-Torrance)、`spad_model`(inhomogeneous Poisson first-photon + dead-time 滑窗 + Geiger 飽和 + blooming + Poisson)、`histogram`(`Simulator.run` 總指揮)、`ground_truth`(§6.4 全欄位)、`scenes`(S1~S6 benchmark 68 case + `random_scene` 隨機真實場景 + 材質庫)
-**algorithms/**:`base`(AlgorithmBase/FrameResult/Category)、`b1_strongest`(argmax baseline)、`b2_oscfar`(OS-CFAR per-bin 序統計門檻 + single-target 輸出)、`ours`(Stage 0-3 完整)
+**algorithms/**:`base`(AlgorithmBase/FrameResult/Category + 共用 `sliding_window_sum`/`com_bin` CoM echo 抽取)、`b1_strongest`(基礎平台無抗炫光:max 窗→CoM strongest echo)、`b2_oscfar`(OS-CFAR per-bin 序統計門檻 + single-target 輸出)、`ours`(Stage 0-3 完整,echo 用 CoM)
 **training/**:`dataset.py`(生成/快取/載入 + `--inspect`/`--preview`)
-**evaluation/**:`metrics`(§8 全指標 + common-valid 公平 + valid_fraction)、`runner`(`--all` benchmark / `--dataset` / 單場景;CSV 鎖檔會寫備援)、`plots`(論文圖)、`report`(整合圖 + REPORT.md)
+**evaluation/**:`metrics`(§8 全指標 + common-valid 公平 + valid_fraction)、`runner`(`--all` benchmark / `--dataset` / 單場景;CSV 鎖檔會寫備援)、`plots`(論文圖)、`report`(整合圖 + REPORT.md)、`sweeps`(`--ambient` S4 完整 ambient sweep:RMSE+coverage 曲線)
 **tools/**:`calibrate_optics`、`inspect_*`、`verify_figures`、`debug_ours`(過度撈回診斷)、`probe_noise_and_rp`(噪聲/rp/return-prob)、`dataset_structure_diagram`、`sweep_specular_isat`(specular_scale×i_sat_shifts 調參 + S2 距離 sweep)、`tune_oscfar_alpha`(B2 alpha ROC 調校)
 **tests/**(53 項):geometry/optics/spad_model/ground_truth/b1_strongest/b2_oscfar/ours/dataset
 **docs/**(7 檔,中文)⚠️ 04_spad/01_config 的 PDP/blooming 數字尚未同步到本輪校正
@@ -89,7 +92,7 @@
   | S3 | 2.01→**1.08** | 10.6→**5.63** | 0→**0.61** |
   | S5 | 8.73→**4.10** | 20.1→**9.37** | 0→**0.79** |
   | S6 | 3.14→**1.48** | 19.3→**8.99** | 0→**0.78** |
-  - S1 平手(無眩光);**⚠️ S4 極端 ambient=10000 OURS 仍略輸**(超出設計 SNR 的退化案例)。
+  - S1 平手(無眩光);**⚠️ S4 ambient=20000(重度退化)B1=OURS=10.66**(牆已近 washed-out,超出設計 SNR;完整曲線見 sweep)。
   - ⚠️ **數字較前一版(flat [5,5,5])差**:見下「i_sat_shifts 改版」——這是換取真距離自適應 cond_A 的已知代價,非退步。`background_recall` = 撈回 B1 眩光錯誤(B1 恆 0)。
 
 ### i_sat_shifts [5,5,5]→[3,4,5] 改版(本輪,使用者決策)
@@ -130,8 +133,8 @@
 ## 7. 下一步
 1. **補 B3 UDF**(point-cloud 後處理)+ **B4 PointNet**(DL 後處理):POST_PROCESSING,吃 B1 depth_map → unproject 點雲。註冊到 runner 後 benchmark/圖自動擴充成 5 演算法。
 2. **dataset 改版 + 重生**(已與使用者討論):丟擬真,改基本圖形(方/長方/圓/橢圓)+ 旋轉 θ + 傾角 φ(統一往後傾)+ 距離,重點 resolution(d_min);structure 圖在 `data/dataset_structure.png`,生成器尚未寫。(benchmark.csv 已用新 config 重生;僅 `data/` dataset 仍舊。)
-3. S5/S6 的完整 `d_min(R)` / `ΔR_min` resolution sweep 分析。
+3. S5/S6 的完整 `d_min(R)` / `ΔR_min` resolution sweep 分析(S4 ambient sweep 已做,可仿 `evaluation/sweeps.py` 模式)。
 4. docs 04_spad/01_config 的 PDP/blooming/specular_scale/i_sat_shifts/alpha 數字同步到現行 config。
-- ✅ 已完成(本輪):B2 OS-CFAR(alpha ROC 調至 2.5)、i_sat_shifts→[3,4,5]+specular_scale→1.0、over-recovery=0、全圖+report 重生。
+- ✅ 已完成(本輪):B2 OS-CFAR(alpha 2.5)、i_sat_shifts→[3,4,5]+specular_scale→1.0、**echo 抽取改 CoM(對齊硬體)+ B1 重定義為「平台無抗炫光」**、**S4 完整 ambient sweep**、over-recovery=0、全圖+report 重生(53 tests)。
 
 備忘:S5 在 5m 處 1px≈0.68cm;S6 前景小方塊嵌後景大方塊邊界形成深度雙回波。dataset 因子表/樹狀圖見 `tools/dataset_structure_diagram.py`。

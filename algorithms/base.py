@@ -23,6 +23,41 @@ import time
 import numpy as np
 
 
+# --------------------------------------------------------------------------- #
+# Shared echo extraction (center-of-mass), used by B1 and OURS so both pick the
+# echo bin IDENTICALLY on non-glare pixels (the only difference is OURS's glare
+# decision). Mirrors the TDC_platform_v5 hardware: find the max sliding-window
+# count, then take the center-of-mass within that window (weight_sum/window_cnt
+# divider -> cm_bias), NOT the single-bin argmax.
+# --------------------------------------------------------------------------- #
+def sliding_window_sum(h, cm_size):
+    """S[b] = sum(h[b:b+cm_size]) along the last axis -> (..., T-cm_size+1).
+
+    The CoM-domain peak search: a window sum is robust to single-bin noise spikes
+    and is what the hardware accumulates (window_cnt)."""
+    cs = np.cumsum(h, axis=-1, dtype=np.float64)
+    cs = np.concatenate([np.zeros(h.shape[:-1] + (1,), dtype=np.float64), cs], axis=-1)
+    T = h.shape[-1]
+    nb = T - cm_size + 1
+    return cs[..., cm_size:cm_size + nb] - cs[..., 0:nb]
+
+
+def com_bin(h, win_start, cm_size):
+    """Center-of-mass echo bin within the window [win_start, win_start+cm_size).
+
+    bin = win_start + round( sum_j j*h[win_start+j] / sum_j h[win_start+j] ).
+    Matches the hardware (weight_sum/window_cnt -> cm_bias, dist = peak_bin +
+    cm_bias - cm_size). Division is intentional: the hardware has a dedicated
+    divider (divider_selector), so the digital twin computes the same quotient."""
+    T = h.shape[-1]
+    offs = np.arange(cm_size)
+    wb = np.clip(win_start[..., None] + offs, 0, T - 1)          # (..., cm)
+    wv = np.take_along_axis(h, wb, axis=-1)                      # (..., cm) counts
+    wsum = wv.sum(axis=-1)
+    com = np.where(wsum > 0, (wv * offs).sum(axis=-1) / np.maximum(wsum, 1.0), 0.0)
+    return (win_start + np.rint(com)).astype(np.int64)
+
+
 class AlgorithmCategory(Enum):
     PRE_PROCESSING = "pre"    # B1, B2, OURS - consume histogram
     POST_PROCESSING = "post"  # B3, B4        - consume depth_map (from B1)

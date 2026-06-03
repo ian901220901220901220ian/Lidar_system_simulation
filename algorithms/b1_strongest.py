@@ -17,8 +17,9 @@ Latency  : one argmax per pixel = T comparisons
 
 import numpy as np
 
-from .base import AlgorithmBase, AlgorithmCategory, FrameResult
-from config import bin_to_meter
+from .base import (AlgorithmBase, AlgorithmCategory, FrameResult,
+                   sliding_window_sum, com_bin)
+from config import bin_to_meter, ALGORITHM_CONFIG
 
 # simulated cycle time (100 MHz FPGA -> 10 ns/cycle)
 _CYCLE_NS = 10.0
@@ -26,25 +27,34 @@ _CYCLE_NS = 10.0
 
 class B1StrongestEcho(AlgorithmBase):
     """
-    B1 Strongest-Echo: per-pixel histogram argmax.
+    B1 Strongest-Echo: the base TDC platform WITHOUT anti-glare.
 
-    Real hardware always emits a depth (there is no "invalid pixel" output), so
-    every pixel is valid - under pure noise the argmax is just garbage. This is
-    the honest naive baseline. noise_threshold is kept for API compatibility but
-    no longer gates the output.
+    This is the user's original system minus the glare module, so it extracts the
+    echo exactly like OURS does (and like the TDC_platform_v5 hardware): find the
+    strongest sliding-window count, then take the center-of-mass within that window
+    (NOT a single-bin argmax). It simply outputs that strongest echo with no glare
+    decision - so on non-glare pixels B1 and OURS are identical, and the ONLY
+    difference is OURS's background recovery. On the HR blooming halo B1 keeps the
+    near glare ghost (its failure). Real hardware always emits a depth -> every pixel
+    valid (garbage under pure noise). noise_threshold kept for API compatibility.
     """
     name = "B1_strongest"
     category = AlgorithmCategory.PRE_PROCESSING
 
-    def __init__(self, noise_threshold: float = 50.0):
+    def __init__(self, noise_threshold: float = 50.0, cm_size: int = None):
         self.noise_threshold = noise_threshold  # deprecated: no longer gates output
+        # CM window of the base platform; shared with OURS so extraction matches exactly
+        self.cm_size = cm_size if cm_size is not None else ALGORITHM_CONFIG['ours']['cm_size']
 
     def process_frame(self, histogram: np.ndarray) -> FrameResult:
         """
         histogram : (H, W, T) int/float
         """
-        H, W, T = histogram.shape
-        depth_bin = np.argmax(histogram, axis=-1)          # (H, W)
+        h = histogram.astype(np.float64)
+        H, W, T = h.shape
+        S = sliding_window_sum(h, self.cm_size)            # (H, W, nb) window counts
+        win_start = np.argmax(S, axis=-1)                  # strongest window (CoM-domain)
+        depth_bin = com_bin(h, win_start, self.cm_size)    # center-of-mass within it
         depth_map = bin_to_meter(depth_bin).astype(np.float64)
 
         # hardware always outputs -> every pixel valid (garbage under pure noise)
@@ -58,7 +68,7 @@ class B1StrongestEcho(AlgorithmBase):
         )
 
     def estimate_latency_us(self, H: int, W: int, T: int) -> float:
-        # serial: H*W pixels x T comparisons x cycle_ns
+        # serial: H*W pixels x (sliding-window sum + CoM) ~ T ops/pixel x cycle_ns
         return H * W * T * _CYCLE_NS / 1000.0
 
     def estimate_flops(self, H: int, W: int, T: int) -> int:

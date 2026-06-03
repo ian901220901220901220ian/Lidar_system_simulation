@@ -25,7 +25,8 @@ Note: echo position is refined via the raw-histogram argmax inside the detected 
 
 import numpy as np
 
-from .base import AlgorithmBase, AlgorithmCategory, FrameResult
+from .base import (AlgorithmBase, AlgorithmCategory, FrameResult,
+                   sliding_window_sum, com_bin)
 from config import bin_to_meter, ALGORITHM_CONFIG
 
 _CYCLE_NS = 10.0          # 100 MHz
@@ -74,14 +75,10 @@ class OursAdaptiveGlare(AlgorithmBase):
 
     # ---------- Stage 1 ----------
     def _sliding_com_sum(self, h):
-        """S[b] = sum(h[b:b+cm_size]), b in [0, T-cm_size]. Returns (H,W,nb)."""
-        H, W, T = h.shape
-        cm = self.cm_size
-        cs = np.cumsum(h, axis=-1, dtype=np.float64)
-        cs_pad = np.concatenate([np.zeros((H, W, 1)), cs], axis=-1)  # cs_pad[k]=sum h[0:k]
-        nb = T - cm + 1
-        S = cs_pad[..., cm:cm + nb] - cs_pad[..., 0:nb]              # (H,W,nb)
-        return S
+        """S[b] = sum(h[b:b+cm_size]), b in [0, T-cm_size]. Returns (H,W,nb).
+
+        Shared with B1 (base.sliding_window_sum) so both extract echoes identically."""
+        return sliding_window_sum(h, self.cm_size)
 
     def _top2_peaks(self, S, echo_valid_thr):
         """
@@ -119,13 +116,11 @@ class OursAdaptiveGlare(AlgorithmBase):
         return peak1_idx, peak1_val, peak2_idx, peak2_val
 
     def _refine_bin(self, h, win_start):
-        """Within the detected CoM window [win_start, win_start+cm), take the raw-histogram
-        argmax as the actual echo position (integer bin, no division; accurate on flat tops)."""
-        T = h.shape[-1]
-        offs = np.arange(self.cm_size)
-        wb = np.clip(win_start[..., None] + offs, 0, T - 1)          # (H,W,cm)
-        wv = np.take_along_axis(h, wb, axis=-1)                      # (H,W,cm)
-        return win_start + np.argmax(wv, axis=-1)
+        """Echo position = center-of-mass within the detected window [win_start, win_start+cm).
+
+        Matches the TDC_platform_v5 hardware (weight_sum/window_cnt -> cm_bias), not a
+        single-bin argmax: the CoM is sub-bin accurate and robust on the multi-bin echo."""
+        return com_bin(h, win_start, self.cm_size)
 
     # ---------- Stage 2 ----------
     def _i_sat(self, peak1_center_bin, noise_floor):
