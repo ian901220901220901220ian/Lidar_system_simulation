@@ -1,28 +1,26 @@
 # -*- coding: utf-8 -*-
 """
-dataset.py - Generate and cache a dataset of realistic scenes (CLAUDE.md 5.5, 11 stage 3).
+dataset.py - Generate and cache the structured glare dataset (CLAUDE.md 5.5, 11 stage 3).
 
-Each sample = one randomized automotive-flavored scene (signs / reflectors / people /
-poles, see simulator.scenes.random_scene) run through the simulator, saved to disk so
-verification/evaluation do not re-generate every time.
+Scenes are drawn from 11 TYPES (T0-T10, see training.scene_factory): big-picture
+categories (single HR, overlap pairs, lateral pairs, multi-object, open road, negative
+controls), each enforcing its defining invariant. Within a type the details (distance /
+size / overlap / lateral gap / reflectivity / ambient) are randomly sampled.
 
-Per-scene file (compressed .npz) stores the noisy histogram + the GT fields needed by
-evaluation:
-    histogram          (H,W,T) int32
-    true_distance      (H,W)   float32
-    object_id          (H,W)   int16
-    is_hr              (H,W)   bool
-    is_glare_affected  (H,W)   bool
-    is_mixed_pixel     (H,W)   bool
-    layer_distances    (H,W,2) float32
+Layout (one subfolder PER TYPE, so a human can verify a category at a glance):
+    data/T01_single_hr/scene_00000.npz, ...   + _montage_gtdepth.png + _montage_topdown.png
+    data/manifest.json    (every scene: path, type, split, factors)
 
-A manifest.json records the train/val/test split and per-scene metadata (seed, name,
-n_objects). Existing files are skipped unless --force.
+Per-scene .npz (the histogram is the SUPERSET - B1/B2/OURS need it; B3/B4 derive their
+multi-echo point cloud from it via base.extract_top_k_echoes, so the point cloud is NOT
+stored):
+    histogram, true_distance, object_id, is_hr, is_glare_affected,
+    is_veil_affected, is_mixed_pixel, layer_distances
 
 Usage:
-    python -m training.dataset --num_scenes 64 --output data/ --preview
+    python -m training.dataset --num_scenes 100 --viz
+    python -m training.dataset --num_scenes 5000              # full set
 """
-
 import argparse
 import json
 import os
@@ -30,180 +28,180 @@ import numpy as np
 
 from config import SYSTEM_CONFIG, OPTICS_CONFIG, PROJECT_ROOT
 from simulator.histogram import Simulator
-from simulator.scenes import random_scene
+from training.scene_factory import build_scene, SCENE_TYPES
 
 DEFAULT_OUT = os.path.join(PROJECT_ROOT, "data")
-_SCENE_SEED_BASE = 1_000_000     # offset between scene-geometry RNG and sensor-noise RNG
+_NOISE_SEED_OFFSET = 1_000_000
+
+# relative sampling weights per type (T0 deliberately rare; T4/T6 emphasized).
+DEFAULT_WEIGHTS = {"T0": 4, "T1": 12, "T2": 8, "T3": 10, "T4": 12, "T5": 8,
+                   "T6": 12, "T7": 10, "T8": 8, "T9": 8, "T10": 8}
+
+_GT_SAVE_FIELDS = ("true_distance", "object_id", "is_hr", "is_glare_affected",
+                   "is_veil_affected", "is_mixed_pixel", "layer_distances")
 
 
-def _scene_path(out_dir, idx):
-    return os.path.join(out_dir, f"scene_{idx:05d}.npz")
+def _counts_for_total(total, weights=DEFAULT_WEIGHTS):
+    """Distribute `total` scenes across types proportional to weights (>=1 each non-zero)."""
+    w_sum = sum(weights.values())
+    counts = {t: max(1, round(total * w / w_sum)) for t, w in weights.items()}
+    return counts
 
 
-def generate_dataset(num_scenes, out_dir=DEFAULT_OUT, seed0=0,
-                     config=SYSTEM_CONFIG, optics_config=OPTICS_CONFIG,
-                     split=(0.7, 0.1, 0.2), force=False, verbose=True):
-    """
-    Generate num_scenes scenes, save each as a compressed .npz, and write manifest.json.
+def _save_scene(path, hist, gt):
+    arrs = {"histogram": hist.astype(np.int32)}
+    for f in _GT_SAVE_FIELDS:
+        v = getattr(gt, f)
+        arrs[f] = v.astype(np.float32) if v.dtype.kind == "f" else v
+    np.savez_compressed(path, **arrs)
 
-    Args:
-        num_scenes : number of scenes
-        out_dir    : output directory (gitignored data/ by default)
-        seed0      : base seed (scene i uses seed0+i for geometry, +base for noise)
-        split      : (train, val, test) fractions
-        force      : regenerate even if the file already exists
-    Returns:
-        manifest dict
-    """
+
+def generate_dataset(num_scenes=100, out_dir=DEFAULT_OUT, seed0=0, weights=DEFAULT_WEIGHTS,
+                     split=(0.7, 0.15, 0.15), vary_ambient=True, viz=False,
+                     config=SYSTEM_CONFIG, optics_config=OPTICS_CONFIG, force=False, verbose=True):
+    """Generate the dataset: per-type subfolders, per-type train/val/test split, manifest."""
     os.makedirs(out_dir, exist_ok=True)
-    sim = Simulator(config, optics_config)
+    counts = _counts_for_total(num_scenes, weights)
+    rng_master = np.random.RandomState(seed0)
     entries = []
-    n_new = 0
-    for i in range(num_scenes):
-        scene_seed = seed0 + i
-        path = _scene_path(out_dir, i)
-        if os.path.exists(path) and not force:
-            scene = random_scene(np.random.RandomState(scene_seed), config, name=f"rand{i}")
-        else:
-            geo_rng = np.random.RandomState(scene_seed)
-            scene = random_scene(geo_rng, config, name=f"rand{i}")
-            noise_rng = np.random.RandomState(scene_seed + _SCENE_SEED_BASE)
-            res = sim.run(scene, rng=noise_rng, with_ground_truth=True, return_clean=False)
-            gt = res.ground_truth
-            np.savez_compressed(
-                path,
-                histogram=res.histogram.astype(np.int32),
-                true_distance=gt.true_distance.astype(np.float32),
-                object_id=gt.object_id.astype(np.int16),
-                is_hr=gt.is_hr,
-                is_glare_affected=gt.is_glare_affected,
-                is_mixed_pixel=gt.is_mixed_pixel,
-                layer_distances=gt.layer_distances.astype(np.float32),
-            )
-            n_new += 1
-            if verbose and (n_new % 16 == 0 or i == num_scenes - 1):
-                print(f"  generated {i + 1}/{num_scenes}")
-        entries.append({"id": i, "file": os.path.basename(path), "seed": scene_seed,
-                        "scene": scene.name, "n_objects": len(scene.objects),
-                        "background_z": round(float(scene.background.z_m), 2)})
+    sidx = 0
+    for stype, n in counts.items():
+        folder = SCENE_TYPES[stype][0]
+        fdir = os.path.join(out_dir, folder)
+        os.makedirs(fdir, exist_ok=True)
+        for k in range(n):
+            geo_rng = np.random.RandomState(seed0 + sidx)
+            scene, factors = build_scene(stype, geo_rng, config)
+            # per-scene ambient (diversity for B4 generalization); benchmark stays fixed 3000
+            amb = float(rng_master.uniform(2000, 5000)) if vary_ambient else config['ambient_kcps']
+            scfg = dict(config); scfg['ambient_kcps'] = amb
+            factors["ambient_kcps"] = round(amb, 0)
+            path = os.path.join(fdir, f"scene_{k:05d}.npz")
+            rel = os.path.join(folder, f"scene_{k:05d}.npz")
+            if force or not os.path.exists(path):
+                sim = Simulator(scfg, optics_config)
+                noise_rng = np.random.RandomState(seed0 + sidx + _NOISE_SEED_OFFSET)
+                res = sim.run(scene, rng=noise_rng, with_ground_truth=True, return_clean=False)
+                _save_scene(path, res.histogram, res.ground_truth)
+            # split (per type, so every type appears in every split)
+            r = (k + 0.5) / n
+            spl = "train" if r < split[0] else ("val" if r < split[0] + split[1] else "test")
+            entries.append({"path": rel, "type": stype, "split": spl, "factors": factors})
+            sidx += 1
+        if verbose:
+            print(f"  {stype} {folder:22s}: {n} scenes")
 
-    # train/val/test split (deterministic by index order)
-    n_tr = int(num_scenes * split[0])
-    n_va = int(num_scenes * split[1])
-    for e in entries:
-        e["split"] = "train" if e["id"] < n_tr else ("val" if e["id"] < n_tr + n_va else "test")
-
-    manifest = {"num_scenes": num_scenes, "seed0": seed0, "split_fractions": list(split),
-                "config_fov_deg": config['fov_x_deg'], "background_default": config['background_z_m'],
-                "entries": entries}
+    manifest = {"n_scenes": len(entries), "counts": counts, "split": split,
+                "vary_ambient": vary_ambient, "types": {t: SCENE_TYPES[t][1] for t in SCENE_TYPES},
+                "scenes": entries}
     with open(os.path.join(out_dir, "manifest.json"), "w") as f:
-        json.dump(manifest, f, indent=2)
+        json.dump(manifest, f, indent=1)
     if verbose:
-        print(f"[dataset] {num_scenes} scenes ({n_new} new) -> {out_dir}")
-        print(f"  split: train={n_tr} val={n_va} test={num_scenes - n_tr - n_va}")
+        print(f"wrote {len(entries)} scenes -> {out_dir} (manifest.json)")
+    if viz:
+        _render_all_montages(out_dir, manifest, config)
     return manifest
 
 
-def load_scene(out_dir, idx):
-    """Load one cached scene as a dict of arrays."""
-    with np.load(_scene_path(out_dir, idx)) as d:
-        return {k: d[k] for k in d.files}
+def iter_split(data_dir, split="test"):
+    """Yield (index, scene_dict) for every scene in `split` (scene_dict = npz arrays)."""
+    with open(os.path.join(data_dir, "manifest.json")) as f:
+        manifest = json.load(f)
+    i = 0
+    for e in manifest["scenes"]:
+        if e["split"] != split:
+            continue
+        d = dict(np.load(os.path.join(data_dir, e["path"])))
+        yield i, d
+        i += 1
 
 
-def load_manifest(out_dir=DEFAULT_OUT):
-    with open(os.path.join(out_dir, "manifest.json")) as f:
-        return json.load(f)
-
-
-def iter_split(out_dir, split):
-    """Yield (idx, scene_dict) for all scenes in the given split ('train'/'val'/'test')."""
-    manifest = load_manifest(out_dir)
-    for e in manifest["entries"]:
-        if e["split"] == split:
-            yield e["id"], load_scene(out_dir, e["id"])
-
-
-def describe(out_dir, idx, save_fig=True):
-    """Print the contents of one cached scene (.npz is not double-clickable) and
-    optionally save a viewable figure (intensity / depth / a sample histogram)."""
-    d = load_scene(out_dir, idx)
-    print(f"[dataset.describe] {_scene_path(out_dir, idx)}")
-    print("  arrays:")
-    for k in d:
-        a = d[k]
-        info = f"shape={a.shape} dtype={a.dtype}"
-        if a.dtype != bool and a.size:
-            info += f" min={a.min():.3g} max={a.max():.3g}"
-        else:
-            info += f" true={int(a.sum())}/{a.size}"
-        print(f"    {k:18s} {info}")
-    H, W = d["true_distance"].shape
-    hist = d["histogram"]
-    # the brightest pixel's histogram (where the strongest return is)
-    py, px = np.unravel_index(hist.sum(axis=-1).argmax(), (H, W))
-    top = hist[py, px]
-    print(f"  brightest pixel ({py},{px}): peak count={top.max()} at bin={int(top.argmax())}; "
-          f"top-3 bins={np.argsort(top)[-3:][::-1].tolist()}")
-    if not save_fig:
-        return
+# --------------------------------------------------------------------------- #
+# Visualization: per-type montages (GT depth + top-down schematic)
+# --------------------------------------------------------------------------- #
+def _render_all_montages(out_dir, manifest, config, max_per_type=12):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from config import get_debug_dir
-    fig, ax = plt.subplots(1, 3, figsize=(16, 5))
-    im0 = ax[0].imshow(np.log1p(hist.sum(axis=-1)), cmap="inferno")
-    ax[0].set_title(f"scene {idx}: sensor intensity (log)"); ax[0].plot(px, py, 'c+', ms=12)
-    fig.colorbar(im0, ax=ax[0], fraction=0.046, pad=0.04)
-    im1 = ax[1].imshow(np.where(np.isfinite(d["true_distance"]), d["true_distance"], np.nan), cmap="viridis")
-    ax[1].set_title("GT true_distance (m)"); fig.colorbar(im1, ax=ax[1], fraction=0.046, pad=0.04)
-    ax[2].bar(np.arange(hist.shape[-1]), top, width=1.0, color="steelblue")
-    ax[2].set_title(f"histogram @ brightest pixel ({py},{px})")
-    ax[2].set_xlabel("time bin (0.375 m/bin)"); ax[2].set_ylabel("photon count")
-    out = os.path.join(get_debug_dir("dataset"), f"dataset_scene_{idx:05d}.png")
-    plt.tight_layout(); plt.savefig(out, dpi=120, bbox_inches="tight"); plt.close(fig)
-    print(f"  saved figure -> {out}")
+
+    by_type = {}
+    for e in manifest["scenes"]:
+        by_type.setdefault(e["type"], []).append(e)
+
+    for stype, ents in by_type.items():
+        folder = SCENE_TYPES[stype][0]
+        ents = ents[:max_per_type]
+        # ---- GT depth montage ----
+        ncol = min(4, len(ents)); nrow = int(np.ceil(len(ents) / ncol))
+        fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 3.0 * nrow), squeeze=False)
+        for ax in axes.ravel():
+            ax.axis("off")
+        for ax, e in zip(axes.ravel(), ents):
+            d = dict(np.load(os.path.join(out_dir, e["path"])))
+            im = ax.imshow(d["true_distance"], cmap="turbo", vmin=3, vmax=30)
+            ax.set_title(os.path.basename(e["path"]).replace("scene_", "").replace(".npz", ""),
+                         fontsize=8)
+            ax.axis("on"); ax.set_xticks([]); ax.set_yticks([])
+        fig.suptitle(f"{stype} {folder} - GT depth (m)  | {SCENE_TYPES[stype][1]}", fontsize=11)
+        fig.tight_layout()
+        fig.savefig(os.path.join(out_dir, folder, "_montage_gtdepth.png"), dpi=100, bbox_inches="tight")
+        plt.close(fig)
+
+        # ---- top-down schematic montage (X-Z), from manifest factors + a quick GT read ----
+        fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 3.0 * nrow), squeeze=False)
+        for ax in axes.ravel():
+            ax.axis("off")
+        for ax, e in zip(axes.ravel(), ents):
+            d = dict(np.load(os.path.join(out_dir, e["path"])))
+            _topdown_from_gt(ax, d, config)
+            ax.set_title(os.path.basename(e["path"]).replace("scene_", "").replace(".npz", ""),
+                         fontsize=8)
+        fig.suptitle(f"{stype} {folder} - top-down (X-Z): red=HR  blue=normal  gray=wall", fontsize=11)
+        fig.tight_layout()
+        fig.savefig(os.path.join(out_dir, folder, "_montage_topdown.png"), dpi=100, bbox_inches="tight")
+        plt.close(fig)
+    print(f"  wrote per-type montages (_montage_gtdepth.png / _montage_topdown.png) in each folder")
 
 
-def _preview(out_dir, n=9):
-    """Save a montage of the first n scenes' GT depth + sensor intensity."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from config import get_debug_dir
+def _topdown_from_gt(ax, d, config):
+    """Top-down (X-Z) schematic reconstructed from the GT maps: each object_id -> a marker
+    at its (mean x, mean depth), red if HR. Wall drawn as a gray line. Sensor at origin."""
+    oid = d["object_id"]; dist = d["true_distance"]; is_hr = d["is_hr"]
+    H, W = oid.shape
+    fx = (config['W'] / 2.0) / np.tan(np.deg2rad(config['fov_x_deg'] / 2.0))
+    cx = (W - 1) / 2.0
+    # wall: the dominant far depth
+    wall = float(np.median(dist[oid == 0])) if (oid == 0).any() else 28.0
+    if wall <= 30:
+        ax.plot([-3, 3], [wall, wall], color="gray", lw=3, alpha=0.6)
+    ax.plot(0, 0, "k^", ms=8)                                   # sensor
+    for l in np.unique(oid):
+        if l == 0:
+            continue
+        m = oid == l
+        z = float(np.median(dist[m]))
+        cols = np.where(m.any(axis=0))[0]
+        xm = ((cols.mean() - cx) / fx) * z                     # mean lateral pos (m)
+        wpx = cols.size
+        w_m = (wpx / fx) * z
+        hr = bool(is_hr[m].mean() > 0.5)
+        ax.plot([xm - w_m / 2, xm + w_m / 2], [z, z],
+                color="crimson" if hr else "steelblue", lw=5, solid_capstyle="butt")
+    ax.set_xlim(-3, 3); ax.set_ylim(0, 30); ax.set_xlabel("X (m)", fontsize=7)
+    ax.set_ylabel("Z (m)", fontsize=7); ax.tick_params(labelsize=6); ax.grid(alpha=0.3)
 
-    cols = 3
-    rows = int(np.ceil(n / cols))
-    fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 3.6 * rows))
-    for k, ax in enumerate(np.ravel(axes)):
-        if k >= n:
-            ax.axis("off"); continue
-        d = load_scene(out_dir, k)
-        depth = np.where(np.isfinite(d["true_distance"]), d["true_distance"], np.nan)
-        im = ax.imshow(depth, cmap="viridis")
-        n_obj = int(d["object_id"].max())
-        ax.set_title(f"scene {k}: {n_obj} obj, glare px={int(d['is_glare_affected'].sum())}", fontsize=8)
-        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-    out = os.path.join(get_debug_dir("dataset"), "dataset_preview.png")
-    plt.tight_layout(); plt.savefig(out, dpi=110, bbox_inches="tight"); plt.close(fig)
-    print(f"  saved preview -> {out}")
+
+def main():
+    p = argparse.ArgumentParser(description="Generate the structured glare dataset (T0-T10).")
+    p.add_argument("--num_scenes", type=int, default=100)
+    p.add_argument("--output", default=DEFAULT_OUT)
+    p.add_argument("--no-vary-ambient", action="store_true", help="fix ambient at config value")
+    p.add_argument("--viz", action="store_true", help="render per-type montages")
+    p.add_argument("--force", action="store_true", help="regenerate existing scenes")
+    args = p.parse_args()
+    generate_dataset(num_scenes=args.num_scenes, out_dir=args.output,
+                     vary_ambient=not args.no_vary_ambient, viz=args.viz, force=args.force)
 
 
 if __name__ == "__main__":
-    import sys
-    sys.path.insert(0, ".")
-    ap = argparse.ArgumentParser(description="Generate cached scene dataset")
-    ap.add_argument("--num_scenes", type=int, default=64)
-    ap.add_argument("--output", type=str, default=DEFAULT_OUT)
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--force", action="store_true")
-    ap.add_argument("--preview", action="store_true")
-    ap.add_argument("--inspect", type=int, default=None, metavar="IDX",
-                    help="describe one existing scene (do not generate)")
-    args = ap.parse_args()
-
-    if args.inspect is not None:
-        describe(args.output, args.inspect)
-    else:
-        generate_dataset(args.num_scenes, out_dir=args.output, seed0=args.seed, force=args.force)
-        if args.preview:
-            _preview(args.output, n=min(9, args.num_scenes))
+    main()

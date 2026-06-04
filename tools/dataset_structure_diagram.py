@@ -1,137 +1,106 @@
 # -*- coding: utf-8 -*-
 """
-dataset_structure_diagram.py - Render the proposed dataset structure as a tree.
+dataset_structure_diagram.py - Render the dataset structure (11 scene TYPES) as a chart.
 
-Draws the generation factors (two families A/B) + per-scene output schema as a
-labeled tree and saves a PNG into data/ (so the structure lives next to the
-dataset). Re-run after editing the structure. Labels are English to avoid CJK
-font tofu in matplotlib.
+Draws the T0-T10 taxonomy (grouped by family), the per-scene tunable factors, the
+per-scene output schema, and the planned geometry extensions (rotation, circle/ellipse).
+Saves a PNG into data/. Labels are English to avoid CJK tofu in matplotlib.
 
-Run:
-    python -m tools.dataset_structure_diagram
+Run:  python -m tools.dataset_structure_diagram
 """
 import os
-
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+from matplotlib.patches import FancyBboxPatch
 
 from config import PROJECT_ROOT
 
 OUT = os.path.join(PROJECT_ROOT, "data", "dataset_structure.png")
 
-# (label, list-of-leaf-strings) for the two scene families.
-FAMILY_A = ("(A) Factor-sampled scenes\ngeneral glare + training variety", [
-    "n_objects : 1-4",
-    "n_hr : 1 .. n_objects",
-    "role x overlap : front/back , 0.2-0.8\n[overlap TRIGGERS glare/recovery]",
-    "orientation : roll th {0,30,45,60,90}\ntilt phi [0,45] deg (lean back)",
-    "depth d : 3 - 28 m",
-    "shape : square | rect | circle | ellipse",
-    "size(px) : S 8-18 | M 18-35 | L 35-55",
-    "reflectivity : HR .95 | mid .4 | low .25",
-    "background : wall 24-28m | open(>30m)",
-    "ambient : ~3000 kcps (fixed)",
-])
-FAMILY_B = ("(B) Resolution sweep\npairs at SAME depth -> d_min(R)", [
-    "range R : 3 , 5 , 7.5 , 10 , 15 m",
-    "gap g : 50,30,20,15,10,8,6,4,2,1 cm",
-    "shape : 4 types",
-    "roll th : {0,30,45,60,90} deg",
-    "tilt phi : same on both stripes",
-    "=> 5 x 10 x 4 x 5 = 1000 pairs",
-])
+TYPES = [
+    ("T0  flat",            "background only - negative", "#9e9e9e"),
+    ("T1  single HR",       "basic glare + recall (S2)", "#e8443b"),
+    ("T2  single normal",   "negative: don't over-clean", "#9e9e9e"),
+    ("T3  2HR overlap",     "double glare + range res (S6)", "#e8443b"),
+    ("T4  HR front+norm back", "glare HIDES weak target *", "#d81b60"),
+    ("T5  2normal overlap", "range res (no-glare ctrl)", "#5b8def"),
+    ("T6  multi (2-4)",     "cluttered (S3)", "#e8443b"),
+    ("T7  2HR lateral d",   "lateral res + glare (S5)", "#e8443b"),
+    ("T8  2normal lateral d","lateral res (no-glare ctrl)", "#5b8def"),
+    ("T9  HR+norm lateral d","mixed lateral res", "#d81b60"),
+    ("T10 open road",       "no near wall - generalize *", "#fb8c00"),
+]
 
-OUTPUT_TEXT = (
-    "Per-scene output (every sample)\n"
-    "---------------------------------\n"
-    ".npz arrays:\n"
-    "  histogram          (H,W,T) int32\n"
-    "  true_distance      (H,W)   float32\n"
-    "  object_id          (H,W)   int16\n"
-    "  is_hr              (H,W)   bool\n"
-    "  is_glare_affected  (H,W)   bool\n"
-    "  is_mixed_pixel     (H,W)   bool\n"
-    "  layer_distances    (H,W,2) float32\n"
-    "  gap_region         (H,W)   bool   <- NEW (d_min)\n"
+FACTORS = (
+    "Per-scene tunable factors (sampled)\n"
+    "-----------------------------------\n"
+    "depth        : 3 - 20 m (open: bg>30m)\n"
+    "shape        : square | rect | box | cyl*\n"
+    "size(px)     : S 8-18 | M 18-35 | L 35-55\n"
+    "overlap      : front nested, frac 0.4-0.75\n"
+    "lateral gap  : 50,30,20,15,10,8,6,4,2,1 cm\n"
+    "reflectivity : HR .95 | normal .40\n"
+    "ambient      : 2000 - 5000 kcps (varied)\n"
     "\n"
-    "manifest.json entry:\n"
-    "  objects:[{shape, depth, roll_deg, tilt_deg,\n"
-    "            size_px:[w,h], rho, is_hr, role,\n"
-    "            overlap_frac}, ...]\n"
-    "  kind(factor|pair), gap_cm, resolvable_gt,\n"
-    "  n_objects, n_hr, background_z, ambient, split"
+    "INVARIANT per type is ENFORCED by build\n"
+    "(overlap always overlaps in image cols;\n"
+    " lateral always leaves the gap; HR types\n"
+    " always contain an HR glare source)."
 )
 
-C_ROOT = "#37474f"
-C_A = "#5b8def"
-C_B = "#e8443b"
-C_LEAF = "#eceff1"
-C_OUT = "#2e7d32"
+OUTPUT = (
+    "Per-scene .npz (histogram = SUPERSET)\n"
+    "-------------------------------------\n"
+    "  histogram          (H,W,T) int32\n"
+    "  true_distance      (H,W)   f32\n"
+    "  object_id          (H,W)   i16\n"
+    "  is_hr/glare/veil/mixed (H,W) bool\n"
+    "  layer_distances    (H,W,2) f32\n"
+    "\n"
+    "multi-echo point cloud is DERIVED from\n"
+    "the histogram (base.extract_top_k_echoes,\n"
+    "top-4) at B3/B4 train/eval time - NOT\n"
+    "stored (would be redundant + go stale).\n"
+    "\n"
+    "layout: one subfolder per type +\n"
+    "_montage_gtdepth.png / _montage_topdown.png\n"
+    "manifest.json: path, type, split, factors"
+)
+
+PLANNED = ("Planned geometry extension (before full 5000-gen):\n"
+           "  * rotation (roll th / tilt phi) and circle/ellipse shapes need a raycaster\n"
+           "    upgrade (current primitives: axis-aligned plane / box / cylinder only).")
 
 
-def _box(ax, x, y, w, h, text, face, fontcolor="black", fontsize=9, weight="normal"):
+def _box(ax, x, y, w, h, text, face, fc="black", fs=9, weight="normal", ha="center"):
     ax.add_patch(FancyBboxPatch((x - w / 2, y - h / 2), w, h,
-                                boxstyle="round,pad=0.02,rounding_size=0.06",
+                                boxstyle="round,pad=0.02,rounding_size=0.05",
                                 facecolor=face, edgecolor="black", linewidth=1.0))
-    ax.text(x, y, text, ha="center", va="center", fontsize=fontsize,
-            color=fontcolor, weight=weight, linespacing=1.25)
-
-
-def _connect(ax, x0, y0, x1, y1, color="#607d8b"):
-    ax.add_patch(FancyArrowPatch((x0, y0), (x1, y1), arrowstyle="-",
-                                 connectionstyle="arc3,rad=0.0",
-                                 color=color, linewidth=1.0, alpha=0.8))
+    ax.text(x, y, text, ha=ha, va="center", fontsize=fs, color=fc, weight=weight,
+            family="monospace" if ha == "left" else "sans-serif", linespacing=1.35)
 
 
 def render(out=OUT):
-    fig, ax = plt.subplots(figsize=(17, 11))
-    ax.set_xlim(0, 20)
-    ax.set_ylim(0, 22)
-    ax.axis("off")
+    fig, ax = plt.subplots(figsize=(16, 10))
+    ax.set_xlim(0, 20); ax.set_ylim(0, 22); ax.axis("off")
+    _box(ax, 10, 21, 9, 1.1, "LiDAR Glare Dataset - 11 scene types (T0-T10)", "#37474f",
+         "white", 13, "bold")
 
-    # --- root ---
-    rx, ry = 1.7, 11.0
-    _box(ax, rx, ry, 3.0, 1.3, "LiDAR Glare\nDataset", C_ROOT, "white", 12, "bold")
+    # left column: the 11 types
+    top, bot = 19.3, 2.0
+    ys = [top - i * (top - bot) / (len(TYPES) - 1) for i in range(len(TYPES))]
+    for (label, purpose, col), y in zip(TYPES, ys):
+        _box(ax, 2.6, y, 4.6, 1.25, label, col, "white", 9, "bold")
+        _box(ax, 8.0, y, 6.0, 1.25, purpose, "#eceff1", "black", 8.5)
 
-    # --- family A (upper) ---
-    ax_x, ax_y = 5.6, 16.5
-    _box(ax, ax_x, ax_y, 4.2, 1.5, FAMILY_A[0], C_A, "white", 10, "bold")
-    _connect(ax, rx + 1.5, ry, ax_x - 2.1, ax_y, C_A)
-    leaves = FAMILY_A[1]
-    top, bot = 21.0, 7.5
-    ys = [top - i * (top - bot) / (len(leaves) - 1) for i in range(len(leaves))]
-    for txt, y in zip(leaves, ys):
-        lx = 11.2
-        _box(ax, lx, y, 5.6, 1.15, txt, C_LEAF, "black", 8.5)
-        _connect(ax, ax_x + 2.1, ax_y, lx - 2.8, y, C_A)
+    # right column: factors / output / planned
+    _box(ax, 15.6, 16.2, 8.0, 7.2, FACTORS, "#e3f2fd", "#0d47a1", 8.5, ha="left")
+    _box(ax, 15.6, 8.0, 8.0, 8.0, OUTPUT, "#f1f8e9", "#1b5e20", 8.5, ha="left")
+    _box(ax, 15.6, 2.4, 8.0, 2.0, PLANNED, "#fff3e0", "#e65100", 8.0, ha="left")
 
-    # --- family B (lower) ---
-    bx_x, bx_y = 5.6, 4.0
-    _box(ax, bx_x, bx_y, 4.2, 1.5, FAMILY_B[0], C_B, "white", 10, "bold")
-    _connect(ax, rx + 1.5, ry, bx_x - 2.1, bx_y, C_B)
-    leavesB = FAMILY_B[1]
-    topB, botB = 6.8, 0.8
-    ysB = [topB - i * (topB - botB) / (len(leavesB) - 1) for i in range(len(leavesB))]
-    for txt, y in zip(leavesB, ysB):
-        lx = 11.2
-        _box(ax, lx, y, 5.6, 1.0, txt, C_LEAF, "black", 8.5)
-        _connect(ax, bx_x + 2.1, bx_y, lx - 2.8, y, C_B)
-
-    # --- per-scene output schema (right panel) ---
-    ox, oy = 17.4, 11.0
-    ax.add_patch(FancyBboxPatch((ox - 2.5, oy - 6.2), 5.0, 12.4,
-                                boxstyle="round,pad=0.05,rounding_size=0.1",
-                                facecolor="#f1f8e9", edgecolor=C_OUT, linewidth=1.6))
-    ax.text(ox, oy, OUTPUT_TEXT, ha="center", va="center", fontsize=8.0,
-            family="monospace", color="#1b3a1b", linespacing=1.4)
-    # both families feed the output schema
-    _connect(ax, 14.0, ys[len(ys) // 2], ox - 2.5, oy + 2.0, C_OUT)
-    _connect(ax, 14.0, ysB[len(ysB) // 2], ox - 2.5, oy - 2.0, C_OUT)
-
-    ax.set_title("Dataset structure (proposal v2) - basic shapes, rotation + tilt, "
-                 "resolution focus", fontsize=13, weight="bold")
+    ax.set_title("Dataset structure (v3): typed scenes + enforced invariants + derived multi-echo PC",
+                 fontsize=12, weight="bold")
     fig.tight_layout()
     os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out, dpi=150, bbox_inches="tight")
