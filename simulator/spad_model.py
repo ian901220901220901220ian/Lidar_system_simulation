@@ -105,12 +105,15 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
         #                brightest qualifying shell. Energy-conserving (each shell blur
         #                redistributes; dim pixels keep their echo). Blur in x only (T fixed).
         peak = signal.max(axis=-1, keepdims=True)                          # (H,W,1)
-        # HR gate: only HR-object pixels are blooming/veiling SOURCES (a bright normal-rho
-        # near object must not bloom). Intensity alone can't separate them (a near normal
-        # object can out-shine a far HR one), so gate by material via hr_mask.
+        # GATE = HR MATERIAL, not an intensity threshold. An HR object blooms because it is a
+        # retroreflector, regardless of range/brightness -> even a FAR, DIM HR object blooms;
+        # a bright but NORMAL-reflectivity object (e.g. a near pillar) does NOT. (An intensity
+        # gate got this backwards: it blocked the dim far HR cone while a bright normal object
+        # would have passed without the material gate.) Intensity only sets the WIDTH tier
+        # below (brighter HR -> wider PSF), via bloom_thr*{1,10,100}.
         hr_src = hr_mask[..., None] if hr_mask is not None else np.ones_like(peak, dtype=bool)
-        shells = ((1.0, 0.5), (10.0, 1.0), (100.0, 1.5))                   # (thr_multiple, sigma_multiple)
-        shell_idx = np.zeros(peak.shape, dtype=np.int8)
+        shells = ((1.0, 0.5), (10.0, 1.0), (100.0, 1.5))                   # (peak/bloom_thr tier, sigma_multiple)
+        shell_idx = np.where(hr_src, 1, 0).astype(np.int8)                 # every HR pixel blooms >= smallest shell
         for i, (tm, _sm) in enumerate(shells):
             shell_idx = np.where((peak > bloom_thr * tm) & hr_src, i + 1, shell_idx)
         spread = np.zeros_like(signal)
@@ -130,7 +133,7 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
         veil_guard = int(config.get('veil_inner_guard_px', 0))
         veil_band = int(config.get('veil_band_px', 0))
         if veil_frac > 0 and veil_band > 0:
-            bright = np.where((peak > bloom_thr) & hr_src, signal, 0.0)  # only HR bright sources veil
+            bright = np.where(hr_src, signal, 0.0)                 # HR objects veil (any range/brightness)
             # Veiling sits in a THIN RING at the OUTER edge of the blooming halo, at a FIXED
             # lateral distance [guard, guard+band) from the bright-region BOUNDARY (not from
             # every bright column - the object is wide, so a per-column spread would fill the
@@ -142,7 +145,7 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
             #     (background + bloom-ghost + veil-ghost) -> top-2 OURS can't resolve all three,
             #     but B3 (geometric outlier removal) can. The veil-ghost is range-anomalous:
             #     delayed ~veil_dpp*guard bins + per-pixel jitter (multi-path scatter).
-            bm = (peak[..., 0] > bloom_thr) & hr_src[..., 0]       # (H,W) HR bright-source mask
+            bm = hr_src[..., 0]                                    # (H,W) HR objects are veil sources
             hstruct = np.array([[0, 0, 0], [1, 1, 1], [0, 0, 0]], dtype=bool)  # x-only dilation
             inner = binary_dilation(bm, hstruct, iterations=veil_guard)
             outer = binary_dilation(bm, hstruct, iterations=veil_guard + veil_band)
