@@ -169,6 +169,26 @@ def _intersect_finite_plane(D, center, width_x, height_y):
     return t, normal
 
 
+def _intersect_disk(D, center, width_x, height_y):
+    """Flat ellipse/circle facing the sensor (normal -Z), center 'center', full extents
+    width_x by height_y (ellipse inscribed; circle when width_x == height_y)."""
+    N = D.shape[0]
+    pz = center[2]
+    Dz = D[:, 2]
+    t = np.full(N, _INF)
+    valid = Dz > 1e-9
+    t[valid] = pz / Dz[valid]
+    t[t <= 0] = _INF
+    hit = D * t[:, None]                            # (N,3)
+    ax = np.maximum(width_x / 2.0, 1e-9)
+    ay = np.maximum(height_y / 2.0, 1e-9)
+    inside = (((hit[:, 0] - center[0]) / ax) ** 2 +
+              ((hit[:, 1] - center[1]) / ay) ** 2) <= 1.0
+    t[~inside] = _INF
+    normal = np.tile(np.array([0.0, 0.0, -1.0]), (N, 1))
+    return t, normal
+
+
 def _intersect_box(D, center, size_xyz):
     """Axis-aligned box (AABB) slab method. size_xyz are full sizes, origin at 0."""
     N = D.shape[0]
@@ -308,6 +328,8 @@ def raycast_scene(scene: Scene, config, intr: Intrinsics = None, debug: bool = F
             t, n = _intersect_box(D, o.position, o.size)
         elif o.obj_type == ObjectType.CYLINDER:
             t, n = _intersect_cylinder(D, o.position, o.size[0], o.size[1])
+        elif o.obj_type == ObjectType.DISK:
+            t, n = _intersect_disk(D, o.position, o.size[0], o.size[1])
         else:
             raise ValueError(f"Unknown object type: {o.obj_type}")
         surf_t.append(t); surf_n.append(n); surf_id.append(o.object_id)

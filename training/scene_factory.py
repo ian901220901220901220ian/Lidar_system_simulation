@@ -19,7 +19,7 @@ Returns (scene, factors_dict) so the dataset manifest can record every sampled d
 """
 import numpy as np
 
-from simulator.scene import Scene, make_box, make_cylinder
+from simulator.scene import Scene, make_box, make_cylinder, make_disk
 from simulator.scenes import HR_SIGN, MEDIUM, _background, _size_for_px, _fov_half_width_m
 
 # scene-type registry: id -> (folder name, one-line purpose). T0 is kept rare (see weights).
@@ -58,18 +58,20 @@ def _pick_px(rng, tier=None):
     return float(rng.uniform(lo, hi)), t
 
 
-def _hr_box(oid, x, depth, px_w, px_h, config, name):
+def _obj(oid, x, depth, px_w, px_h, hr, name, config, rng, y=0.0, allow_cyl=True, shape=None):
+    """Build one object (HR or normal) of a sampled shape at (x, y, depth), sized in px.
+    Shapes: box | disk (circle if px_w==px_h, else ellipse) | cyl (normal poles only).
+    HR objects face the sensor (box/disk, normal -Z) so their retroreflective glare returns."""
+    mat = _HR if hr else _NORMAL
     w = _size_for_px(config, px_w, depth)
     h = _size_for_px(config, px_h, depth)
-    return make_box(oid, center=[x, 0.0, depth], size_xyz=[w, h, 0.4], name=name, **_HR)
-
-
-def _normal_obj(oid, x, depth, px_w, px_h, config, name, rng, allow_cyl=True):
-    w = _size_for_px(config, px_w, depth)
-    h = _size_for_px(config, px_h, depth)
-    if allow_cyl and rng.random() < 0.5:
-        return make_cylinder(oid, center=[x, 0.0, depth], radius=w / 2, height=h, name=name, **_NORMAL)
-    return make_box(oid, center=[x, 0.0, depth], size_xyz=[w, h, 0.4], name=name, **_NORMAL)
+    if shape is None:
+        shape = rng.choice(["box", "disk"] + (["cyl"] if allow_cyl else []))
+    if shape == "disk":
+        return make_disk(oid, center=[x, y, depth], width_x=w, height_y=h, name=name, **mat)
+    if shape == "cyl":
+        return make_cylinder(oid, center=[x, y, depth], radius=w / 2, height=max(h, w * 2), name=name, **mat)
+    return make_box(oid, center=[x, y, depth], size_xyz=[w, h, 0.4], name=name, **mat)
 
 
 def _rect_px(rng, base_px):
@@ -101,64 +103,64 @@ def _t_single(rng, config, hr):
     half_w = _size_for_px(config, wpx, depth) / 2
     x = _within_fov_x(rng, config, depth, half_w)
     sc = Scene(name="single", background=_background(config))
-    if hr:
-        sc.add(_hr_box(1, x, depth, wpx, hpx, config, "HR"))
-    else:
-        sc.add(_normal_obj(1, x, depth, wpx, hpx, config, "normal", rng))
+    sc.add(_obj(1, x, depth, wpx, hpx, hr, "obj", config, rng, allow_cyl=not hr))
     return sc, {"depth": round(depth, 2), "size_px": round(base, 1), "tier": tier, "hr": hr}
 
 
 def _overlap_pair(rng, config, front_hr, back_hr):
-    """Two objects at the SAME x, front depth < back depth, with the FRONT projecting
-    SMALLER (0.4-0.75x the back) so it occludes the centre and the back stays partly
-    visible as a ring -> guaranteed occlusion + a range double-echo. Invariant enforced."""
+    """Two objects, front depth < back depth, that PARTIALLY overlap in image space (like
+    S3 - not always a centred big-contains-small). The front is offset from the back's
+    image column so a sampled fraction (overlap_frac in [0.35,1.0]) of the front overlaps
+    the back; overlap is ALWAYS > 0 (a range double-echo region is guaranteed) but usually
+    partial. Offset is along one random axis so the overlap fraction is exact."""
     d_back = float(rng.uniform(8.0, 20.0))
     d_front = float(rng.uniform(3.5, d_back - 1.5))
-    back_px = float(rng.uniform(34, 52))                       # back projects large
-    frac = float(rng.uniform(0.4, 0.75))                      # front projects SMALLER than back
-    front_proj = frac * back_px                               # projected px of front (occludes centre, back = ring)
-    # _size_for_px(px, depth) returns the physical size projecting to `px` at `depth`, so each
-    # object is sized at its OWN depth -> front_proj px at d_front, back_px px at d_back.
+    back_px = float(rng.uniform(34, 52))
+    front_proj = float(rng.uniform(0.4, 0.75)) * back_px      # front projects smaller than back
     half_w = _size_for_px(config, back_px, d_back) / 2
     x_back = _within_fov_x(rng, config, d_back, half_w)
-    x_front = x_back * d_front / d_back                       # SAME image column -> true nested overlap
     bwp, bhp = _rect_px(rng, back_px)
-    fwp, fhp = front_proj, front_proj                        # front square < back's min dim -> nested
+    fwp = fhp = front_proj                                    # front square
+    # partial-overlap offset (image px) along a random axis: overlap_frac of the front
+    # overlaps the back; the other axis stays fully inside.
+    overlap_frac = float(rng.uniform(0.35, 1.0))
+    axis = int(rng.choice([0, 1]))
+    back_ext = bwp if axis == 0 else bhp
+    delta_px = max(0.0, (back_ext - fwp) / 2.0 + (1.0 - overlap_frac) * fwp)
+    off_m = float(rng.choice([-1, 1])) * delta_px * d_front / _fx(config)
+    x_front = x_back * d_front / d_back + (off_m if axis == 0 else 0.0)
+    y_front = off_m if axis == 1 else 0.0
     sc = Scene(name="overlap", background=_background(config))
-    front = _hr_box(1, x_front, d_front, fwp, fhp, config, "front") if front_hr \
-        else _normal_obj(1, x_front, d_front, fwp, fhp, config, "front", rng, allow_cyl=False)
-    back = _hr_box(2, x_back, d_back, bwp, bhp, config, "back") if back_hr \
-        else _normal_obj(2, x_back, d_back, bwp, bhp, config, "back", rng, allow_cyl=False)
-    sc.add(front); sc.add(back)
+    sc.add(_obj(1, x_front, d_front, fwp, fhp, front_hr, "front", config, rng,
+                y=y_front, allow_cyl=False))
+    sc.add(_obj(2, x_back, d_back, bwp, bhp, back_hr, "back", config, rng, allow_cyl=False))
     return sc, {"d_front": round(d_front, 2), "d_back": round(d_back, 2),
                 "front_px": round(front_proj, 1), "back_px": round(back_px, 1),
-                "overlap_frac": round(frac, 2), "front_hr": front_hr, "back_hr": back_hr}
+                "overlap_frac": round(overlap_frac, 2), "offset_axis": "xy"[axis],
+                "front_hr": front_hr, "back_hr": back_hr}
 
 
 def _lateral_pair(rng, config, hr_a, hr_b):
-    """Two objects at the SAME depth, edge-to-edge lateral gap g (cm). g sampled from the
-    resolution ladder incl. some unresolvable - but always >=1 px of intended gap. Centres
-    placed symmetrically so a background strip is intended between them. Invariant enforced."""
+    """Two thin vertical STRIPES at the SAME depth (S5-style), edge-to-edge lateral gap g
+    (cm) from the resolution ladder (incl. sub-pixel = the resolution limit). Stripes are
+    narrow (3-8 px) and tall (30-70 px); the gap between them is the lateral-resolution test.
+    Invariant enforced: two stripes + an intended background gap between."""
     depth = float(rng.uniform(3.5, 15.0))
-    base, tier = _pick_px(rng, tier=rng.choice(["S", "M"]))   # not too big, so they fit + leave a gap
-    wpx = base
-    w_m = _size_for_px(config, wpx, depth)
+    w_px = float(rng.uniform(3, 8))                           # thin stripe width
+    h_px = float(rng.uniform(30, 70))                         # tall stripe
+    w_m = _size_for_px(config, w_px, depth)
     g_cm = float(rng.choice([50, 30, 20, 15, 10, 8, 6, 4, 2, 1]))
     g_m = g_cm / 100.0
     cx = w_m / 2 + g_m / 2                                    # |center| so edge-to-edge gap = g
-    # keep both inside FOV; shrink if needed
     lim = _fov_half_width_m(config, depth) * 0.9
     if cx + w_m / 2 > lim:
         cx = max(w_m / 2 + g_m / 2, lim - w_m / 2)
     sc = Scene(name="lateral", background=_background(config))
-    a = _hr_box(1, -cx, depth, wpx, wpx, config, "left") if hr_a \
-        else _normal_obj(1, -cx, depth, wpx, wpx, config, "left", rng, allow_cyl=False)
-    b = _hr_box(2, +cx, depth, wpx, wpx, config, "right") if hr_b \
-        else _normal_obj(2, +cx, depth, wpx, wpx, config, "right", rng, allow_cyl=False)
-    sc.add(a); sc.add(b)
-    px_gap = _proj_px(config, g_m, depth)
-    return sc, {"depth": round(depth, 2), "size_px": round(base, 1), "gap_cm": g_cm,
-                "gap_px": round(px_gap, 1), "hr_left": hr_a, "hr_right": hr_b}
+    sc.add(_obj(1, -cx, depth, w_px, h_px, hr_a, "left", config, rng, allow_cyl=False, shape="box"))
+    sc.add(_obj(2, +cx, depth, w_px, h_px, hr_b, "right", config, rng, allow_cyl=False, shape="box"))
+    return sc, {"depth": round(depth, 2), "stripe_w_px": round(w_px, 1), "stripe_h_px": round(h_px, 1),
+                "gap_cm": g_cm, "gap_px": round(_proj_px(config, g_m, depth), 1),
+                "hr_left": hr_a, "hr_right": hr_b}
 
 
 def _t6_multi(rng, config):
@@ -175,10 +177,8 @@ def _t6_multi(rng, config):
         wpx, hpx = _rect_px(rng, base)
         half_w = _size_for_px(config, wpx, depth) / 2
         x = _within_fov_x(rng, config, depth, half_w)
-        if hr:
-            sc.add(_hr_box(i + 1, x, depth, wpx, hpx, config, f"hr{i}")); n_hr += 1
-        else:
-            sc.add(_normal_obj(i + 1, x, depth, wpx, hpx, config, f"n{i}", rng))
+        sc.add(_obj(i + 1, x, depth, wpx, hpx, hr, f"o{i}", config, rng, allow_cyl=not hr))
+        n_hr += int(hr)
         factors["objs"].append({"hr": hr, "depth": round(depth, 2), "px": round(base, 1)})
     factors["n_hr"] = n_hr
     return sc, factors
@@ -198,10 +198,8 @@ def _t10_open(rng, config):
         wpx, hpx = _rect_px(rng, base)
         half_w = _size_for_px(config, wpx, depth) / 2
         x = _within_fov_x(rng, config, depth, half_w)
-        if hr:
-            sc.add(_hr_box(i + 1, x, depth, wpx, hpx, config, f"hr{i}")); n_hr += 1
-        else:
-            sc.add(_normal_obj(i + 1, x, depth, wpx, hpx, config, f"n{i}", rng))
+        sc.add(_obj(i + 1, x, depth, wpx, hpx, hr, f"o{i}", config, rng, allow_cyl=not hr))
+        n_hr += int(hr)
     return sc, {"open_road": True, "n_objects": n, "n_hr": n_hr}
 
 

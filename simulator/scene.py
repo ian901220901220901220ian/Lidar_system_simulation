@@ -28,6 +28,7 @@ class ObjectType(Enum):
     PLANE = "plane"        # finite rectangle facing the sensor (normal -Z)
     BOX = "box"            # axis-aligned box (AABB): center + per-axis size
     CYLINDER = "cylinder"  # upright cylinder (axis along +Y): center + (radius, height)
+    DISK = "disk"          # flat ellipse/circle facing the sensor (normal -Z): size=(width_x, height_y, 0)
 
 
 @dataclass
@@ -178,6 +179,15 @@ def make_cylinder(object_id, center, radius, height, rho_specular, rho_diffuse,
     """Build an upright cylinder (axis along +Y); center is the cylinder center."""
     return SceneObject(ObjectType.CYLINDER, object_id,
                        np.asarray(center, float), np.array([radius, height, 0.0]),
+                       rho_specular, rho_diffuse, roughness, name)
+
+
+def make_disk(object_id, center, width_x, height_y, rho_specular, rho_diffuse,
+              roughness=0.1, name=""):
+    """Build a flat ellipse/circle facing the sensor (normal -Z). width_x/height_y are the
+    FULL extents (ellipse inscribed; circle when width_x == height_y)."""
+    return SceneObject(ObjectType.DISK, object_id,
+                       np.asarray(center, float), np.array([width_x, height_y, 0.0]),
                        rho_specular, rho_diffuse, roughness, name)
 
 
