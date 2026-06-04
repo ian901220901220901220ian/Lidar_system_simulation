@@ -147,6 +147,12 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
             inner = binary_dilation(bm, hstruct, iterations=veil_guard)
             outer = binary_dilation(bm, hstruct, iterations=veil_guard + veil_band)
             ring = outer & ~inner                                  # thin outer-edge band
+            # Veiling is stray light landing on the BACKGROUND. If the ring overlaps another
+            # object (e.g. a normal pillar next to the HR source), that object has its own
+            # strong return - we must NOT paint a veil ghost on top of it (it would fabricate a
+            # spurious 2nd echo and make OURS false-trigger glare on a real object). So restrict
+            # the ring to background pixels (no strong foreground return of their own).
+            ring = ring & (peak[..., 0] < bloom_thr)
             # Deposit the source echo OUTWARD by shifting `bright` by each band offset (full
             # amplitude - NOT a normalized blur, which would dilute the ghost below the
             # background). Each offset also carries a forward delay (multi-path detour ->

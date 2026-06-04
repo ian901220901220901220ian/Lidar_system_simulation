@@ -131,7 +131,7 @@
 ---
 
 ## 6. 已知問題 / 待修（按優先）
-1. **veiling 灑到正常前景物體**(S3 人體柱):veil 環帶橫向波及鄰近 HR 物體外的正常物體 → OURS 在其上誤觸 glare(S3 false-glare 65→103)→ 拉低 OURS S3 mIoU(veil OFF 時 OURS 0.813 > B1 0.802;veil ON 翻盤)。**修法**:veil 沉積 gate 掉有強回波(peak>bloom_thr)的前景像素,只灑背景。
+1. ~~veiling 灑到正常前景物體~~ **✅ 已修(2026-06-04)**:veil 沉積環帶 gate 掉有強回波的像素(`ring &= peak<bloom_thr`)→ 只灑背景。S3 OURS mIoU 翻回 **0.800 > B1 0.788**(修前 0.786<0.788)。**殘餘(物理性,未修)**:HR 標誌(5m,cols24-53)與人體柱(8m,cols50-77)欄位重疊,標誌的 **blooming halo(~6px)蔓延到柱左緣(cols54-59)→ 柱像素長 5m bloom 鬼影 → OURS 誤觸 glare ~65px**(撈到 4.9m)。這是真實雜散光打到鄰近像素,屬 OURS 對「緊鄰 HR 源的真實物體」的固有極限,小量且 OURS 仍贏 B1;若要更乾淨可比照 gate bloom 沉積(但 bloom 蔓延比 veil 更具物理性,建議留作 OURS 已知 failure mode)。
 2. **OURS ↔ B3 差距過大**:B3(0.20)遠勝 OURS(1.39),非論文「OURS 接近 B3」。需決定:強化 OURS / 接受 B3 為 ceiling。
 3. **REPORT.md §3 散文是寫死的舊數字**(表格已正確,prose 沒隨表更新)。
 4. **docs/04_spad/01_config 部分數字**已大致同步(本輪更新),veiling/HR-gating 段落已補。
