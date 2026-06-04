@@ -48,7 +48,7 @@
 |---|---|---|---|---|---|
 | **S1** | flat_background | 健全性檢查（無眩光） | 僅背景牆 28m，ρ0.5 | Depth RMSE（全） | 各演算法在中央照明區誤差小 |
 | **S2** | single_hr | 基準 glare 場景 | 5m 處 ~30px HR 方塊（HR_SIGN, ρ0.95，≈0.21m）+ 背景牆 28m | Blooming Width、Background Recall、Edge MAE、Depth RMSE(mixed) | OURS blooming 最窄、Background Recall 最高 |
-| **S3** | multi_object | 多目標 / 不同距離 / 不同反射率 | ①5m HR 標誌（平板 ~30px, ρ0.95）②8m 人體柱（圓柱 ~28px 寬 高2×, ρ0.40）③12m HR 反光錐（圓柱 ~26px, ρ0.90）；皆置 FOV 半寬內 | mIoU、Depth RMSE、Ghost Count | OURS mIoU 領先 |
+| **S3** | multi_object | 多目標 / 不同距離 / 不同反射率 | ①5m HR 標誌（平板 ~30px, ρ0.95）②8m 人體柱（圓柱 ~28px 寬 高2×, ρ0.40）③12m HR 反光板（**平面** ~26px, ρ0.90;原圓柱錐曲面傾斜→鏡面打不回感測器→改正對平板才會逆反射炫光）；皆置 FOV 半寬內 | mIoU、Depth RMSE、Ghost Count | OURS mIoU 領先 |
 | **S4** | ambient_sweep | 背景光下退化 | 同 S2 幾何，掃描 ambient（見 §4） | Depth RMSE / Recall vs ambient | OURS 在 ~100 kcps 附近開始退化 |
 | **S5** | lateral_resolution | 橫向解析度極限（教授要求） | 同距離 R 上兩條垂直 HR stripe（5cm 寬, ρ0.95），邊到邊間距 d 掃描（見 §4） | **d_min(R)** 表 × 5 演算法 | 縫隙能否報出背景 28m（可解析） |
 | **S6** | range_resolution | 縱向（深度）解析度極限 | 同水平位置：前景小方塊 ~24px @5m（HR）＋ 後景大方塊 ~36px @(5+ΔR)（HR），ΔR 掃描（見 §4） | **ΔR_min** 表 | OURS 能否在 peak_1+peak_2 同時抓到前後兩物 |

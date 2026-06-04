@@ -95,8 +95,14 @@ def s3_multi_object(config) -> Scene:
     S3: background wall + three objects (multi-target, different distances/reflectances).
       id1: 5m  HR traffic sign (plane, rho=0.95)
       id2: 8m  medium-reflectance person pole (cylinder, rho=0.40)
-      id3: 12m HR reflective cone (cylinder approx, rho=0.90)
+      id3: 12m HR reflective sign (plane, rho=0.90)
     Placed at different x to avoid occlusion; all within their FOV half-width.
+
+    NOTE: id3 is a PLANE facing the sensor (was a cylinder). A retroreflective traffic
+    target returns light toward the source; the Cook-Torrance specular here is a mirror
+    that only glares near surface-normal, so a cylinder (mostly tilted) produced almost no
+    glare at 12m (spec ~28 vs the flat sign's ~2400). A flat facing plate is the right
+    stand-in for a retroreflective target until a dedicated retro-BRDF is added.
     """
     sc = Scene(name="s3_multi_object", background=_background(config))
     # HR sign at 5m, ~30px; placed left (within 5m FOV half-width)
@@ -107,10 +113,11 @@ def s3_multi_object(config) -> Scene:
     w2 = _size_for_px(config, 28, 8.0)
     sc.add(make_cylinder(2, center=[0.0, 0.0, 8.0], radius=w2 / 2, height=w2 * 2,
                          name="person_pole", **MEDIUM))
-    # cone at 12m, ~26px; placed right
+    # HR reflective target at 12m, ~26px; placed right. PLANE facing the sensor so its
+    # retroreflective glare actually returns (a cylinder's tilted surface does not).
     w3 = _size_for_px(config, 26, 12.0)
-    sc.add(make_cylinder(3, center=[0.45 * _fov_half_width_m(config, 12.0), 0.0, 12.0],
-                         radius=w3 / 2, height=w3, name="HR_cone", **HR_CONE))
+    sc.add(make_plane(3, center=[0.45 * _fov_half_width_m(config, 12.0), 0.0, 12.0],
+                      width_x=w3, height_y=w3, name="HR_cone", **HR_CONE))
     return sc
 
 
