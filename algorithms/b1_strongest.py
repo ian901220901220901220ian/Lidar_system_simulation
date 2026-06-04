@@ -56,6 +56,8 @@ class B1StrongestEcho(AlgorithmBase):
         win_start = np.argmax(S, axis=-1)                  # strongest window (CoM-domain)
         depth_bin = com_bin(h, win_start, self.cm_size)    # center-of-mass within it
         depth_map = bin_to_meter(depth_bin).astype(np.float64)
+        # intensity = the selected echo's CoM-window count (per-point intensity for B3/B4)
+        intensity_map = np.take_along_axis(S, win_start[..., None], axis=-1)[..., 0]
 
         # hardware always outputs -> every pixel valid (garbage under pure noise)
         valid_mask = np.ones((H, W), dtype=bool)
@@ -65,6 +67,7 @@ class B1StrongestEcho(AlgorithmBase):
             depth_map=depth_map,
             valid_mask=valid_mask,
             glare_flag=glare_flag,
+            intensity_map=intensity_map.astype(np.float64),
         )
 
     def estimate_latency_us(self, H: int, W: int, T: int) -> float:

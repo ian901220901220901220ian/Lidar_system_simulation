@@ -186,15 +186,23 @@ def background_recall(result, gt, baseline_depth=None, tol_m=MATCH_TOL_M,
 # --------------------------------------------------------------------------- #
 # Object segmentation mIoU (depth-derived labels vs GT object_id)
 # --------------------------------------------------------------------------- #
-def miou(result, gt, tol_m=GHOST_THR_M, common_mask=None) -> float:
+def miou(result, gt, tol_m=MATCH_TOL_M, common_mask=None) -> float:
     """
-    Mean IoU between a depth-derived predicted label map and GT object_id.
+    Mean IoU of the algorithm's depth segmentation vs GT, over DEPTH LAYERS.
 
-    Algorithms only output depth, so predicted labels are assigned by matching
-    each valid predicted depth to the nearest GT-object representative depth
-    (median true_distance per object_id). A pixel further than tol_m from every
-    object's depth -> background (label 0). IoU is computed per label present in
-    GT and averaged (standard mIoU). Depth-based segmentation proxy.
+    Algorithms output ONLY a depth map (no semantic labels), so "segmentation" must be
+    derived from depth. The label space is therefore DEPTH LAYERS, not object_id: GT
+    objects whose depths are within tol_m of each other are MERGED into one layer, because
+    two objects at the SAME depth (e.g. S5's two same-range stripes) are fundamentally
+    indistinguishable from a depth map. (Using object_id directly capped a PERFECT predictor
+    below 100% on such scenes - a metric artifact, not algorithm error.) With depth layers a
+    perfect predictor reaches ~1.0 (only mixed-pixel edges differ), so the score reflects the
+    algorithm's real depth-segmentation / lateral-gap-resolving ability.
+
+    Each pixel's predicted layer = the GT layer whose depth is nearest its predicted depth,
+    within tol_m (else the background = farthest layer). tol_m = MATCH_TOL_M (0.75 m, ~2 bins)
+    absorbs the systematic first-photon pile-up range walk (~0.6 m) and matches
+    background_recall. IoU per layer, averaged (standard mIoU).
     """
     object_id = gt.object_id
     labels = np.unique(object_id)
@@ -204,26 +212,40 @@ def miou(result, gt, tol_m=GHOST_THR_M, common_mask=None) -> float:
         d = d[np.isfinite(d)]
         rep_depth[int(lab)] = float(np.median(d)) if d.size else np.inf
 
-    lab_ids = np.array(sorted(rep_depth.keys()))
-    lab_depths = np.array([rep_depth[int(l)] for l in lab_ids])
+    # Cluster objects into DEPTH LAYERS: walking objects sorted by depth, start a new layer
+    # whenever the depth gap exceeds tol_m. Same-depth objects collapse into one layer.
+    layer_of = {}                                                  # object_id -> layer index
+    layer_depths = []
+    for obj, dep in sorted(rep_depth.items(), key=lambda kv: kv[1]):
+        if layer_depths and abs(dep - layer_depths[-1]) <= tol_m:
+            layer_of[obj] = len(layer_depths) - 1
+        else:
+            layer_depths.append(dep)
+            layer_of[obj] = len(layer_depths) - 1
+    layer_depths = np.array(layer_depths)
+    bg_layer = int(np.argmax(layer_depths))                        # farthest layer = background/unmatched
+
+    # GT layer map
+    gt_layer = np.zeros_like(object_id, dtype=np.int64)
+    for obj, L in layer_of.items():
+        gt_layer[object_id == obj] = L
 
     H, W = object_id.shape
-    pred_label = np.zeros((H, W), dtype=object_id.dtype)  # default background 0
+    pred_layer = np.full((H, W), bg_layer, dtype=np.int64)         # default = background layer
     m = result.valid_mask & np.isfinite(result.depth_map)
     if common_mask is not None:
         m = m & common_mask
     if m.any():
         pd = result.depth_map[m]                                   # (n,)
-        dist = np.abs(pd[:, None] - lab_depths[None, :])           # (n, n_lab)
+        dist = np.abs(pd[:, None] - layer_depths[None, :])         # (n, n_layer)
         nearest = dist.argmin(axis=1)
         nearest_d = dist[np.arange(pd.size), nearest]
-        chosen = np.where(nearest_d <= tol_m, lab_ids[nearest], 0)
-        pred_label[m] = chosen
+        pred_layer[m] = np.where(nearest_d <= tol_m, nearest, bg_layer)
 
     ious = []
-    for lab in labels:
-        gt_m = object_id == lab
-        pr_m = pred_label == lab
+    for L in range(len(layer_depths)):
+        gt_m = gt_layer == L
+        pr_m = pred_layer == L
         union = np.logical_or(gt_m, pr_m).sum()
         if union == 0:
             continue

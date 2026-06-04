@@ -21,8 +21,9 @@
 | 單像素橫向尺寸 | ≈ R·tan(10°/128) = 0.00136·R（m）；5m→0.68cm、8m→1.1cm、12m→1.6cm、28m→3.8cm |
 | 背景牆 | z = 28m，ρ=0.50（近 max_range，用滿 80 bin） |
 | TDC | bin 寬 2.5ns → 0.375 m/bin，共 80 bin（最大量程 30m） |
-| 雷射 | 每 frame 10000 脈衝，水平 1D 高斯光束（中央/邊緣 intensity = 3:1） |
+| 雷射 | 每 frame 10000 脈衝，**水平 uniform 光束**（`beam_uniform=True`，每 channel 同峰值;取代舊高斯 DOE） |
 | 物體尺寸 | 主物體按目標像素寬定尺寸（~30px，U-net 訓練 20-40px）；S5 stripe 維持 5cm 物理寬 |
+| **眩光分層**（forward model,只繞 **HR** 物體） | HR 表面 → **blooming**（同深度橫向 halo ~6px）→ **veiling**（halo 外緣 4px 薄環帶,深度散 5–18m 的 range-anomalous 鬼影）。正常物體（如人體柱）不 bloom/veil |
 
 ---
 

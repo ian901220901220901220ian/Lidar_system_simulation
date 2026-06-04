@@ -22,7 +22,7 @@ import numpy as np
 from .geometry import make_intrinsics, raycast_scene, RaycastResult, Intrinsics
 from .optics import compute_received_photons
 from .spad_model import simulate_histogram
-from .ground_truth import build_ground_truth, GroundTruth
+from .ground_truth import build_ground_truth, hr_pixel_mask, GroundTruth
 from .scene import Scene
 
 
@@ -62,8 +62,12 @@ class Simulator:
 
         rc = raycast_scene(scene, self.config, self.intr, debug=debug)
         received = compute_received_photons(rc, scene, self.config, self.optics_config, debug=debug)
+        # HR pixel mask: blooming/veiling are gated to HR objects ONLY (a bright normal-rho
+        # near object must not bloom). Same HR gate the GT masks use -> rendered halos and
+        # is_glare_affected/is_veil_affected stay consistent.
+        hr_mask = hr_pixel_mask(scene, rc)
         hist, expected = simulate_histogram(rc, received, self.config, rng=rng,
-                                            debug=debug, return_clean=True)
+                                            debug=debug, return_clean=True, hr_mask=hr_mask)
         gt = build_ground_truth(scene, rc, self.config) if with_ground_truth else None
 
         return SimulationResult(

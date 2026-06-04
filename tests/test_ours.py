@@ -24,8 +24,11 @@ def test_category_pre():
 
 
 def test_i_sat_bitshift_zones():
-    # I_sat = (N>>n) + noise_level, per-zone shifts; test the formula with explicit shifts
+    # I_sat = (N>>n) + noise_level, per-zone shifts; test the formula with explicit shifts.
+    # Set the zone boundaries explicitly so the test validates the FORMULA independent of the
+    # config default (which is tuned per-scene, e.g. zone_short_max_m=4 on S2).
     algo = OursAdaptiveGlare(); algo._N_pulses = 10000; algo.i_sat_shifts = [2, 4, 6]
+    algo.zone_short_max_m = 10.0; algo.zone_mid_max_m = 20.0
     bins = np.array([[13, 40, 60]])           # ~4.9m, ~15m, ~22.5m
     noise = np.array([[5.0, 5.0, 5.0]])
     i_sat = algo._i_sat(bins, noise)
@@ -51,7 +54,10 @@ def test_glare_recovery_on_clean_two_echo():
     # clean two-echo (strong saturated near + weak far background, uniform -> neighbors aligned):
     # OURS should trigger glare and recover the far peak (background)
     H, W, T = 8, 8, SYSTEM_CONFIG['T']
-    h = _two_echo_hist(H, W, T, near_bin=13, far_bin=40, near_cnt=8000, far_cnt=800)
+    # far_cnt=2000 is a clearly-real background echo: its CoM-window sum must exceed
+    # echo_valid_thr = K_sig*noise_floor*cm_size = 2.5*75*5 = 937.5 at ambient=3000
+    # (noise floor 75/bin). (Was 800, sub-threshold once ambient reverted 1640->3000.)
+    h = _two_echo_hist(H, W, T, near_bin=13, far_bin=40, near_cnt=8000, far_cnt=2000)
     fr = OursAdaptiveGlare().run(h, dict(SYSTEM_CONFIG, H=H, W=W))
     # interior pixels (away from one-sided cond_C at edges) should glare and report background ~bin40
     inner = fr.glare_flag[1:-1, 1:-1]

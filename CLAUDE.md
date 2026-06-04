@@ -434,7 +434,7 @@ SYSTEM_CONFIG = {
     
     # --- SPAD ---
     'dead_time_ns': 20.0,        # non-paralyzable dead-time
-    'pdp': 0.05,                 # photon detection probability
+    'pdp': 0.01,                 # photon detection probability (lowered 0.05->0.01 for de-saturation; see STATUS)
     'fill_factor': 0.3,
     
     # --- Ambient ---

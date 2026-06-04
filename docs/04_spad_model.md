@@ -8,8 +8,9 @@
 **1. 訊號 temporal profile**：每子光線返回光子依 t_hit 散布為高斯，子光線加總成 `signal[H,W,T]`。
 時間展寬 σ = √((pulse_FWHM/2.355)² + jitter²)（≈0.94 bin）。
 
-**2. 空間光暈 blooming（line-scan）**：對 signal 做空間高斯模糊（僅 H,W，時間軸不糊）：
-`signal = gaussian_filter(signal, σ=(psf_y, psf_x, 0))`，σ_x=1.5、σ_y=0 → 只在水平擴散。
+**2. 空間光暈 blooming + veiling（line-scan,只繞 HR 物體）**：眩光只由 **HR 物體（ρ>0.7,`hr_mask`,與 GT 共用 `hr_pixel_mask`）** 產生 —— 亮但正常的近物體（如 8m 人體柱）**不**暈。兩層:
+- **Blooming**:intensity-gated（signal-peak > `bloom_threshold`=30 才暈）+ energy-shell（亮源暈更廣,σ 分層放大）+ HR-gated。同深度橫向擴散（σ_x=1.5、σ_y=0），形成 ~6px halo。
+- **Veiling（🆕 Xie 2025 §2.2.1）**:HR blooming halo **外緣的 4px 薄環帶**（形態學 x-only `binary_dilation`,距 HR 邊界 `[guard, guard+band)=[5,9)`px）。內側 5px 免疫（OURS 照常撈背景）。環帶內每像素疊一 **range-anomalous 鬼影**:位移疊加保留完整振幅 + **forward 時間延遲 ∝ 離邊距**（`veil_delay_per_px`）+ **per-pixel 隨機 jitter**（`veil_jitter_bins`）→ 鬼影深度**散在 5–18m**（非黏物體深度）。環帶「內1（3-echo:bg+bloom+veil）+外3（2-echo:bg+veil）」→ ~75% 可被 B3 幾何清除。GT 標籤 `is_veil_affected`。
 
 **3. 每脈衝每 bin 期望偵測數 λ**：
 

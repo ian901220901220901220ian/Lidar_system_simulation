@@ -41,6 +41,10 @@ class GroundTruth:
 
     # --- evaluation-only ---
     is_glare_affected: np.ndarray    # (H, W) bool, HR PSF region (HR + horizontal halo)
+    is_veil_affected: np.ndarray     # (H, W) bool, veiling ring just OUTSIDE the blooming halo
+                                     # (background pixels carrying a range-anomalous veil ghost).
+                                     # Mirrors the forward-model veil band; the focus of B3's
+                                     # veiling-removal metric (where B3 beats top-2 OURS).
 
     # --- environment params ---
     ambient_kcps: float
@@ -54,8 +58,25 @@ class GroundTruth:
             f"objects={np.unique(self.object_id).tolist()} | "
             f"HR px={int(self.is_hr.sum())} | mixed px={int(self.is_mixed_pixel.sum())} | "
             f"glare-affected px={int(self.is_glare_affected.sum())} | "
+            f"veil-affected px={int(self.is_veil_affected.sum())} | "
             f"2-layer px={int((self.n_layers == 2).sum())}"
         )
+
+
+def hr_pixel_mask(scene: Scene, rc: RaycastResult, thr: float = 0.7) -> np.ndarray:
+    """(H, W) bool: pixels whose surface includes a high-reflectivity (rho > thr) object.
+
+    Shared single source of truth for "is this an HR pixel": used by GT
+    (is_glare_affected / is_veil_affected) AND by the forward model (spad_model) to gate
+    blooming/veiling to HR objects ONLY (a bright but normal-reflectivity near object must
+    NOT bloom). Keeps GT masks and the rendered halos consistent."""
+    rho_spec, rho_diff, _rough = scene.reflectivity_lookup()
+    rho_total = rho_spec + rho_diff                    # (n_ids,)
+    ids = rc.material_id                               # (H, W, R)
+    n_ids = rho_total.shape[0]
+    counts = np.stack([(ids == k).sum(axis=-1) for k in range(n_ids)], axis=-1)  # (H,W,n_ids)
+    present = counts > 0
+    return (present & (rho_total[None, None, :] > thr)).any(axis=-1)
 
 
 def build_ground_truth(scene: Scene, rc: RaycastResult, config) -> GroundTruth:
@@ -112,11 +133,24 @@ def build_ground_truth(scene: Scene, rc: RaycastResult, config) -> GroundTruth:
     surface_normal = n_sum / (nlen + 1e-12)
 
     # is_glare_affected: any pixel containing an HR surface + line-scan blooming horizontal halo
-    hr_present = (present & (rho_total[None, None, :] > 0.7)).any(axis=-1)              # (H,W)
+    hr_present = hr_pixel_mask(scene, rc)                                              # (H,W) shared HR gate
     hx = int(np.ceil(3 * config['psf_sigma_x_px']))
     hy = int(np.ceil(3 * config['psf_sigma_y_px']))
     struct = np.ones((2 * hy + 1, 2 * hx + 1), dtype=bool)
     is_glare_affected = binary_dilation(hr_present, structure=struct)
+
+    # is_veil_affected: the veiling ring at lateral offset [guard, guard+band) OUTSIDE the
+    # HR/bright boundary - mirrors the forward-model veil band (spad_model), x-only dilation
+    # (line-scan rows independent). The inner `guard` px (= HR + blooming halo) are excluded.
+    veil_guard = int(config.get('veil_inner_guard_px', 0))
+    veil_band = int(config.get('veil_band_px', 0))
+    if veil_band > 0:
+        hstruct = np.array([[0, 0, 0], [1, 1, 1], [0, 0, 0]], dtype=bool)
+        v_inner = binary_dilation(hr_present, hstruct, iterations=veil_guard)
+        v_outer = binary_dilation(hr_present, hstruct, iterations=veil_guard + veil_band)
+        is_veil_affected = v_outer & ~v_inner
+    else:
+        is_veil_affected = np.zeros_like(hr_present)
 
     return GroundTruth(
         true_distance=true_distance,
@@ -129,6 +163,7 @@ def build_ground_truth(scene: Scene, rc: RaycastResult, config) -> GroundTruth:
         layer_distances=layer_distances,
         layer_reflectivities=layer_reflectivities,
         is_glare_affected=is_glare_affected,
+        is_veil_affected=is_veil_affected,
         ambient_kcps=float(config['ambient_kcps']),
         laser_pulses=int(config['laser_pulses']),
     )
@@ -160,7 +195,8 @@ if __name__ == "__main__":
             (gt.true_distance, "true_distance (m)", "viridis"),
             (gt.object_id, "object_id (0=bg)", "tab10"),
             (gt.is_mixed_pixel, "is_mixed_pixel (HR edges)", "gray"),
-            (gt.is_glare_affected, "is_glare_affected (HR + halo)", "gray"),
+            (gt.is_glare_affected.astype(int) + 2 * gt.is_veil_affected.astype(int),
+             "glare halo (1) + veil ring (2)", "viridis"),
         ]
         for ax, (data, title, cmap) in zip(axes.ravel(), panels):
             im = ax.imshow(data, cmap=cmap)

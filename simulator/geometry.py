@@ -86,6 +86,11 @@ def horizontal_beam_profile(config):
         weight : (W,) np.ndarray, energy weight normalized to 1.0 at center
     """
     W = config['W']
+    # Uniform beam: every channel gets the peak (center) energy -> no center-bright/
+    # edge-dim gradient. Simplifies the environment so the HR blooming halo is equally
+    # bright across the row (OURS then recovers the full halo, not just the bright center).
+    if config.get('beam_uniform', False):
+        return np.ones(W)
     sigma = config['gaussian_sigma_normalized']
     # normalized horizontal coordinate u_norm in [-1, 1]
     if W > 1:
@@ -93,6 +98,38 @@ def horizontal_beam_profile(config):
     else:
         u_norm = np.zeros(1)
     return np.exp(-0.5 * (u_norm / sigma) ** 2)
+
+
+# =============================================================================
+# Pixel-center ray dirs + unproject / reproject (shared by B3/B4 point-cloud post-proc)
+# =============================================================================
+def pixel_center_dirs(intr: Intrinsics) -> np.ndarray:
+    """Unit ray direction through each PIXEL CENTER -> (H, W, 3). (Sub-ray free; B3/B4
+    operate on the per-pixel depth map, so one ray per pixel.)"""
+    ii, jj = np.meshgrid(np.arange(intr.H), np.arange(intr.W), indexing='ij')
+    x = (jj - intr.cx) / intr.fx
+    y = -(ii - intr.cy) / intr.fy
+    z = np.ones_like(x, dtype=np.float64)
+    dirs = np.stack([x, y, z], axis=-1)
+    return dirs / np.linalg.norm(dirs, axis=-1, keepdims=True)
+
+
+def unproject_depth(depth_map: np.ndarray, intr: Intrinsics) -> np.ndarray:
+    """Back-project a depth map (RANGE along the ray, m) to a 3D point grid (H, W, 3).
+    point = pixel_center_dir * range. Invalid (nan) depths give nan points."""
+    return pixel_center_dirs(intr) * depth_map[..., None]
+
+
+def plane_range_map(normal: np.ndarray, offset: float, intr: Intrinsics) -> np.ndarray:
+    """For a plane {x : normal.x = offset}, return the RANGE (m) at which each pixel's
+    center ray hits it: t = offset / (normal . dir). Used by B3 to fill cleaned ghost
+    pixels with the recovered background-plane depth. inf where the ray is parallel."""
+    dirs = pixel_center_dirs(intr)                       # (H,W,3)
+    denom = dirs @ normal                                # (H,W)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t = offset / denom
+    t[~np.isfinite(t)] = np.inf
+    return t
 
 
 # =============================================================================

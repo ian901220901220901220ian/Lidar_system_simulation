@@ -40,6 +40,7 @@ from simulator import scenes as scene_lib
 from algorithms.b1_strongest import B1StrongestEcho
 from algorithms.b2_oscfar import B2OsCfar
 from algorithms.ours import OursAdaptiveGlare
+from algorithms.b3_udf import B3Udf
 from evaluation import metrics as M
 
 # --------------------------------------------------------------------------- #
@@ -50,7 +51,7 @@ ALGORITHMS = {
     "b1":   lambda: B1StrongestEcho(),
     "b2":   lambda: B2OsCfar(),
     "ours": lambda: OursAdaptiveGlare(),
-    # "b3":   lambda: B3Udf(),
+    "b3":   lambda: B3Udf(),
     # "b4":   lambda: B4PointNet(),
 }
 

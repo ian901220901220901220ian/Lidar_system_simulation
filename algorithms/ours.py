@@ -190,6 +190,9 @@ class OursAdaptiveGlare(AlgorithmBase):
         # Decision
         depth_bin = np.where(glare, p2_bin, p1_bin)
         depth_map = bin_to_meter(depth_bin).astype(np.float64)
+        # intensity = the SELECTED echo's CoM-window count (peak_2 when glare-recovered,
+        # else peak_1); per-point intensity for the POST_PROCESSING algorithms (B3/B4).
+        intensity_map = np.where(glare, p2_val, p1_val).astype(np.float64)
         # Hardware always emits a depth: no "invalid pixel". peak_1 always exists,
         # so every pixel is valid (garbage under pure noise, like B1).
         valid_mask = np.ones((H, W), dtype=bool)
@@ -199,6 +202,7 @@ class OursAdaptiveGlare(AlgorithmBase):
             depth_map=depth_map,
             valid_mask=valid_mask,
             glare_flag=glare_flag,
+            intensity_map=intensity_map,
             extra={
                 "peak1_bin": p1_bin, "peak2_bin": p2_bin,
                 "peak1_val": p1_val, "peak2_val": p2_val,

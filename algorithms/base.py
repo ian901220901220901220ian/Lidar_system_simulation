@@ -58,6 +58,37 @@ def com_bin(h, win_start, cm_size):
     return (win_start + np.rint(com)).astype(np.int64)
 
 
+def extract_top_k_echoes(h, cm_size, thr, K=4):
+    """Top-K echoes per pixel from the histogram (the MULTI-ECHO point cloud B3/B4 need).
+
+    A single depth map keeps only the strongest return; a real LiDAR point cloud keeps
+    SEVERAL returns per pixel (e.g. a glare ghost AND the background behind it). We extract
+    the K strongest CoM-window peaks (same CoM extraction as B1/OURS), suppressing a guard
+    window around each pick so the peaks are distinct echoes.
+
+    Returns (each (H, W, K), echoes ordered by descending intensity):
+        depth_bin : center-of-mass bin of each echo
+        intensity : CoM-window count of each echo (per-point intensity)
+        valid     : intensity > thr (a real echo, not noise)
+    """
+    S = sliding_window_sum(h, cm_size)                     # (H,W,nb)
+    H, W, nb = S.shape
+    work = S.astype(np.float64).copy()
+    b = np.arange(nb)
+    dbins, ivals = [], []
+    for _ in range(K):
+        idx = np.argmax(work, axis=-1)                     # (H,W) strongest remaining window
+        val = np.take_along_axis(work, idx[..., None], axis=-1)[..., 0]
+        dbins.append(com_bin(h, idx, cm_size))             # CoM-refined bin
+        ivals.append(val)
+        guard = np.abs(b[None, None, :] - idx[..., None]) <= cm_size   # suppress around the pick
+        work = np.where(guard, -1.0e18, work)
+    depth_bin = np.stack(dbins, axis=-1)                   # (H,W,K)
+    intensity = np.stack(ivals, axis=-1)
+    valid = intensity > thr
+    return depth_bin, intensity, valid
+
+
 class AlgorithmCategory(Enum):
     PRE_PROCESSING = "pre"    # B1, B2, OURS - consume histogram
     POST_PROCESSING = "post"  # B3, B4        - consume depth_map (from B1)
@@ -68,23 +99,28 @@ class FrameResult:
     """
     Unified algorithm output (CLAUDE.md 4).
 
-    depth_map   : (H, W) float64, predicted distance (m); invalid pixels are np.nan
-    valid_mask  : (H, W) bool, True = has a valid prediction
-    glare_flag  : (H, W) bool, set by OURS, all-zero for others
-    latency_us  : simulated latency for one frame (us, based on cycle count)
-    wall_time_s : Python wall-clock (s), reference only
-    flops       : estimated total integer/float ops executed
-    algo_name   : algorithm name
-    extra       : algorithm-specific intermediates (dict, for debug / evaluation)
+    depth_map    : (H, W) float64, predicted distance (m); invalid pixels are np.nan
+    valid_mask   : (H, W) bool, True = has a valid prediction
+    glare_flag   : (H, W) bool, set by OURS, all-zero for others
+    intensity_map: (H, W) float64 or None, the SELECTED echo's CoM-window count
+                   (= per-point intensity). Filled by B1/OURS; POST_PROCESSING algos
+                   (B3/B4) consume it as the 4th point-cloud channel. None when an algo
+                   does not produce it (e.g. B2).
+    latency_us   : simulated latency for one frame (us, based on cycle count)
+    wall_time_s  : Python wall-clock (s), reference only
+    flops        : estimated total integer/float ops executed
+    algo_name    : algorithm name
+    extra        : algorithm-specific intermediates (dict, for debug / evaluation)
     """
-    depth_map:   np.ndarray
-    valid_mask:  np.ndarray
-    glare_flag:  np.ndarray
-    latency_us:  float       = 0.0   # filled in afterward by AlgorithmBase.run()
-    wall_time_s: float       = 0.0
-    flops:       int         = 0
-    algo_name:   str         = ""
-    extra:       dict        = field(default_factory=dict)
+    depth_map:    np.ndarray
+    valid_mask:   np.ndarray
+    glare_flag:   np.ndarray
+    intensity_map: np.ndarray = None
+    latency_us:   float       = 0.0   # filled in afterward by AlgorithmBase.run()
+    wall_time_s:  float       = 0.0
+    flops:        int         = 0
+    algo_name:    str         = ""
+    extra:        dict        = field(default_factory=dict)
 
     def __post_init__(self):
         H, W = self.depth_map.shape
