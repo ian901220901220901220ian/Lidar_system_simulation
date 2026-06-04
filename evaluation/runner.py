@@ -52,8 +52,17 @@ ALGORITHMS = {
     "b2":   lambda: B2OsCfar(),
     "ours": lambda: OursAdaptiveGlare(),
     "b3":   lambda: B3Udf(),
-    # "b4":   lambda: B4PointNet(),
 }
+
+# B4 (DL post-processing) is optional: it needs PyTorch + a trained checkpoint. Register it
+# only when both are available, so the rest of the benchmark still runs without them.
+try:
+    from training.train_b4 import CKPT_PATH as _B4_CKPT
+    if os.path.exists(_B4_CKPT):
+        from algorithms.b4_unet import B4UNet
+        ALGORITHMS["b4"] = lambda: B4UNet()
+except Exception:
+    pass
 
 # Metric columns written to CSV, in order (keys come from metrics.compute_all).
 METRIC_COLUMNS = ["depth_rmse", "depth_rmse_mixed", "depth_rmse_edge",

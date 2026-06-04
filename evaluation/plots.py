@@ -32,7 +32,7 @@ ALGO_LABELS = {
     "b2": "B2 OS-CFAR",
     "ours": "OURS",
     "b3": "B3 UDF",
-    "b4": "B4 PointNet",
+    "b4": "B4 U-Net",
 }
 ALGO_COLORS = {
     "b1": "#9e9e9e",
