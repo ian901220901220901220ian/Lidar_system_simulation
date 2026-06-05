@@ -70,8 +70,10 @@ class B4UNet(AlgorithmBase):
         return super().run(input_data, config)
 
     def estimate_latency_us(self, H, W, T):
-        # mini U-Net forward (~0.6 GFLOP). Representative GPU inference (CLAUDE.md 5.5: 10-30 ms);
-        # heaviest of the post-processing methods, no FPGA real-time path (the OURS contrast).
+        # BATCH latency (NOT a streaming pipeline): B4 must buffer the WHOLE frame into the
+        # multi-echo channel grid, then run one mini U-Net forward (~0.6 GFLOP). No per-pixel
+        # pipelining -> latency = the full-frame GPU inference (CLAUDE.md 5.5: 10-30 ms), the
+        # heaviest post-processor with no FPGA real-time path - the OURS us-scale contrast.
         return 30000.0
 
     def estimate_flops(self, H, W, T):

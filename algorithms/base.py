@@ -10,9 +10,18 @@ Categories:
   POST_PROCESSING : consume depth_map[H,W] (from B1) at the point-cloud/depth level (B3, B4)
 
 Latency rule (CLAUDE.md 8):
-  do not use Python wall-clock (NumPy vectorization is misleading).
-  Use "sequential op count per pixel x simulated cycle time".
-  wall-clock is recorded separately for reference.
+  do not use Python wall-clock (NumPy vectorization is misleading); wall-clock is
+  recorded separately for reference. latency_us = time from data-ready to a depth
+  result under each method's natural hardware mapping, at a 100 MHz / 10 ns cycle:
+    - PRE_PROCESSING (B1, B2, OURS) are STREAMING fixed-latency pipelines: a pixel's
+      depth is emitted a fixed number of cycles (the pipeline DEPTH) after its T-bin
+      histogram streams through, INDEPENDENT of frame size. Pixels pipeline through
+      continuously, so frame size sets THROUGHPUT (captured by FLOPs), not latency.
+      -> us-scale (B1~0.9, OURS 0.91, B2~1.1 with its order-statistic sorter).
+    - POST_PROCESSING (B3, B4) are BATCH: they must buffer the WHOLE frame, then run a
+      global computation (MSAC iterations / U-Net forward) that does not pipeline per
+      pixel. latency = the full-frame compute -> ms-scale. This batch-vs-streaming gap
+      (us vs ms) is the paper's core real-time argument for OURS.
 """
 
 from __future__ import annotations

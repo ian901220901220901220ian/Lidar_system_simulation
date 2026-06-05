@@ -217,13 +217,16 @@ def plot_cost_bars(rows, out_dir=DEFAULT_FIG_DIR):
         x = np.arange(len(algos))
         bars = ax.bar(x, vals, color=[ALGO_COLORS[a] for a in algos],
                       edgecolor="black", linewidth=0.4)
-        ax.bar_label(bars, fmt="%.3g", fontsize=8)  # near-equal latency bars need numbers
+        # log y: streaming pre-processors (us) vs batch post-processors (ms) span ~5 orders
+        # of magnitude, so a linear axis would flatten the us bars to invisible.
+        ax.set_yscale("log")
+        ax.bar_label(bars, fmt="%.3g", fontsize=8, padding=2)
         arrow = "↓ better" if direction == "lower" else "↑ better"
         ax.set_xticks(x)
         ax.set_xticklabels([ALGO_LABELS[a] for a in algos], rotation=15)
-        ax.set_ylabel(ylabel)
+        ax.set_ylabel(ylabel + "  (log scale)")
         ax.set_title(f"{ylabel}  ({arrow})")
-        ax.grid(axis="y", alpha=0.3)
+        ax.grid(axis="y", alpha=0.3, which="both")
         fig.tight_layout()
 
         out = os.path.join(out_dir, f"metric_{metric}.png")

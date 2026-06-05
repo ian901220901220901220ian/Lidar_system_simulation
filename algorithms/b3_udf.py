@@ -146,6 +146,11 @@ class B3Udf(AlgorithmBase):
         return super().run(input_data, config)
 
     def estimate_latency_us(self, H, W, T):
+        # BATCH latency (NOT a streaming pipeline): B3 must buffer the WHOLE frame, extract
+        # the K-echo cloud (K*H*W*T), then run global MSAC plane fitting (msac_iters over N
+        # points) + reprojection. No per-pixel pipelining -> latency = the full-frame compute
+        # = ms-scale, orders above the streaming pre-processors (B1/B2/OURS). This is the
+        # real-time cost of post-processing the point cloud.
         N = H * W
         return (_K_ECHO * H * W * T + self.msac_iters * N + N) * _CYCLE_NS / 1000.0
 

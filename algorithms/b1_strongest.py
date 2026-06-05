@@ -10,9 +10,8 @@ Input    : histogram[H, W, T]
 Output   : depth_map[H, W]
 
 FLOPs    : O(H * W * T) comparisons
-Latency  : one argmax per pixel = T comparisons
-           -> latency_us = H * W * T * cycle_ns / 1000 (serial estimate)
-           A real FPGA can pipeline; this is a worst-case serial estimate.
+Latency  : streaming fixed-latency pipeline (see estimate_latency_us) -> ~0.9 us,
+           frame-size independent. Throughput/area cost lives in FLOPs, not latency.
 """
 
 import numpy as np
@@ -23,6 +22,8 @@ from config import bin_to_meter, ALGORITHM_CONFIG
 
 # simulated cycle time (100 MHz FPGA -> 10 ns/cycle)
 _CYCLE_NS = 10.0
+# fixed-point center-of-mass divider depth (weight_sum/window_cnt -> cm_bias)
+_COM_DIVIDER_CYCLES = 8
 
 
 class B1StrongestEcho(AlgorithmBase):
@@ -71,8 +72,13 @@ class B1StrongestEcho(AlgorithmBase):
         )
 
     def estimate_latency_us(self, H: int, W: int, T: int) -> float:
-        # serial: H*W pixels x (sliding-window sum + CoM) ~ T ops/pixel x cycle_ns
-        return H * W * T * _CYCLE_NS / 1000.0
+        # PIPELINE LATENCY (time from a pixel's histogram-ready to its depth output).
+        # B1 is a streaming, fixed-latency hardware pipeline: pixels flow through
+        # continuously, so latency is the pipeline DEPTH, independent of frame size
+        # (frame size sets throughput, captured by FLOPs). Depth = T-bin sliding-window
+        # peak scan + center-of-mass divider; no data-dependent sort, no glare logic
+        # (that is OURS). ~0.9 us @ 100 MHz - the naive-baseline latency OURS matches.
+        return (T + _COM_DIVIDER_CYCLES) * _CYCLE_NS / 1000.0
 
     def estimate_flops(self, H: int, W: int, T: int) -> int:
         return H * W * T

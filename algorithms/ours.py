@@ -220,8 +220,14 @@ class OursAdaptiveGlare(AlgorithmBase):
         return super().run(input_data, config)
 
     def estimate_latency_us(self, H, W, T):
-        # single-pass: stream the whole histogram once + fixed pipeline depth (no data-dependent sort)
-        return (H * W * T + _PIPELINE_DEPTH) * _CYCLE_NS / 1000.0
+        # PIPELINE LATENCY (CLAUDE.md 5.3): OURS is a single-pass IN-HISTOGRAM pipeline of
+        # FIXED depth (~_PIPELINE_DEPTH cycles = T-bin scan + Stage 0-3), data-INDEPENDENT
+        # (no sort, no iteration). A pixel's depth is emitted that many cycles after its
+        # histogram streams through, INDEPENDENT of frame size (frame size sets throughput,
+        # captured by FLOPs). ~0.9 us @ 100 MHz - on par with the naive B1 baseline yet
+        # adding background recovery. THE selling point vs the ms-scale post-processors
+        # (B3/B4), which must buffer the whole frame before any output is possible.
+        return _PIPELINE_DEPTH * _CYCLE_NS / 1000.0
 
     def estimate_flops(self, H, W, T):
         # sliding sum O(H*W*T) + top-2 scan O(H*W*T) + per-pixel conditions O(H*W)

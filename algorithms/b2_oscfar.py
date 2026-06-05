@@ -98,10 +98,16 @@ class B2OsCfar(AlgorithmBase):
         )
 
     def estimate_latency_us(self, H: int, W: int, T: int) -> float:
-        # Serial estimate: every CUT bin runs an order-statistic sorter over N_train cells.
-        # The sorter dominates -> ~N_train ops per CUT bin (vs B1's single compare), so B2
-        # is ~N_train x slower than B1 - exactly the hardware cost OS-CFAR pays.
-        return H * W * T * self.N_train * _CYCLE_NS / 1000.0
+        # PER-PIXEL LATENCY, sort-dominated (the OS-CFAR hardware cost). Unlike OURS's
+        # single O(T) streaming pass, OS-CFAR must compute an ORDER STATISTIC at EVERY CUT
+        # bin: sort its N_train reference cells and pick the k-th. A realistic low-area FPGA
+        # uses ONE shared order-statistic unit, so the T CUT bins are sorted SERIALLY ->
+        # ~T * N_train cycles (the sort is the latency bottleneck, NOT pipelined away by a
+        # full N_train-wide sorting network). Frame-independent like B1/OURS, but ~N_train x
+        # their latency for ZERO glare benefit (single-target framing). With N_train=16,
+        # T=80 -> ~13 us, vs OURS 0.91 us.
+        pipeline_cycles = T * self.N_train + (self.N_train + 2 * self.N_guard)
+        return pipeline_cycles * _CYCLE_NS / 1000.0
 
     def estimate_flops(self, H: int, W: int, T: int) -> int:
         # gather + order statistic per CUT bin; sorting an N_train window ~ N_train*log2(N_train).

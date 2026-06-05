@@ -4,15 +4,15 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-06-05** — B4 改 **residual + glare-weighted loss**(病因=loss 失衡);**dataset 正式生成 7000 張(5000/1000/1000)**;`colab/`(v1 凍結)+ `colab_v2/`(weighted loss + 完整指標 notebook)訓練包;**GLARE_W sweep → 預設 40**;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`(30 頁進度報告文案)。**60 pytest 全過**。
-> ⚠️ 現在 `results/benchmark.csv` 的 B4 是 **v1(plain loss,壞掉:recall=0、ghost 最高)**;待 colab_v2 用 GLARE_W=40 正式重訓 + 重生 benchmark。
+> 最後更新:**2026-06-05** — **B4 正式訓練完成並裝機重生 benchmark**(residual + glare-weighted loss)。Colab 訓出兩版,經 `tools/compare_b4_versions.py` 比對:**選保守的 A 版 `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷)而非 B 版 `b4_unet_v2.pt`(recall 更高但會污染乾淨像素,S3 乾淨 RMSE 飆 1.19m)。`benchmark.csv` + `REPORT.md` + 18 圖已用 A 版重生。早先:dataset 正式 7000 張(5000/1000/1000);`colab/`(凍結)+ `colab_v2/`(weighted)訓練包;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`。**60 pytest 全過**。
+> ⚠️ 報告敘事待更新:新 B4 在 depth_rmse 上 **S2/S3/S6 反而贏過 B3**(ghost 極少、乾淨像素零損傷),但 background_recall 仍低於 B3。天花板已非「B3 完勝」→ 變成 **B3(recall 最高)vs B4(RMSE/ghost 最佳)各擅勝場**。見 §1 與選項2 破口。
 
 ---
 
 ## 0. 進度總覽
 - **階段一 Simulator：✅** (forward model 全鏈 + HR-gated blooming + veiling 環帶 + DISK primitive)
 - **階段二 Algorithms：✅ 6/6**:`base`+`B1`+`B2 OS-CFAR`+`OURS`+`B3 UDF`+`B4 mini U-Net`(全部進 runner)
-- **階段三 Training：🔵 框架完成**:11 類結構化 dataset 生成器 + B4 訓練 pipeline 跑通(100 張 smoke)。**待:生 5000 + 正式訓練**
+- **階段三 Training：✅**:11 類結構化 dataset 生成器 + B4 訓練 pipeline;dataset 正式 7000 張、**B4 正式訓練完成(Colab,residual+weighted)並裝機 A 版**
 - **階段四 Evaluation：✅** (`metrics`+`runner`+`plots`+`report`+`sweeps`,common-valid 公平比較,5 演算法)
 - 測試:`pytest tests/ -q` → **60 passed**
 
@@ -29,16 +29,17 @@
 
 ## 1. 最新 Benchmark（S1–S6,depth_rmse m,common-valid）
 
-| 場景 | B1 | B2 | OURS | B3 | B4(smoke) |
+| 場景 | B1 | B2 | OURS | B3 | **B4(正式 A)** |
 |---|---|---|---|---|---|
-| S1 Flat | 0.13 | 0.07 | 0.13 | 0.13 | ~0.13 |
-| **S2** Single-HR | 3.62 | 3.62 | 1.39 | **0.20** | 2.18 |
-| **S3** Multi-Obj | 2.82 | 2.73 | 1.56 | **1.20** | 2.36 |
-| S4 Ambient(=20000) | 11.7 | 11.7 | 11.7 | 11.7 | 15.0 |
-| **S5** Lateral | 9.63 | 9.51 | 4.50 | **0.43** | 4.59 |
-| **S6** Range | 3.63 | 3.50 | 1.99 | **0.32** | 2.10 |
+| S1 Flat | 0.13 | 0.07 | 0.13 | 0.13 | **0.022** |
+| **S2** Single-HR | 3.62 | 3.62 | 1.39 | 0.20 | **0.147** |
+| **S3** Multi-Obj | 2.82 | 2.73 | 1.56 | 1.20 | **0.452** |
+| S4 Ambient(=20000) | 11.7 | 11.7 | 11.7 | 11.7 | 11.69 |
+| **S5** Lateral | 9.63 | 9.51 | 4.50 | **0.43** | 0.527 |
+| **S6** Range | 3.63 | 3.50 | 1.99 | 0.32 | **0.121** |
 
-**故事**:含眩光 **B3 最準 > OURS > B1≈B2**;**OURS 用 B1 級延遲拿到接近天花板的精度**(賣點);B2 付排序代價零增益;**B4 目前 smoke(100張/25ep)只贏 B1/B2、輸 OURS/B3**(欠訓練+domain gap+絕對深度回歸抹糊背景 → ghost count 爆高)。Latency:B1≈OURS 1.3e4μs;B2 2.1e5;B3 6.9e4;B4 ~3e4(GPU 估計)。
+**故事(2026-06-05 更新,B4 正式訓練後)**:含眩光時 **B4 與 B3 是兩種天花板**——B4(DL,residual+weighted)depth_rmse 在 S2/S3/S6 反而**贏過 B3**(ghost 極少、乾淨像素零損傷),但 **background_recall 仍低於 B3**(S3 B4 0.50 vs B3 0.65;S5 0.77 vs 1.0);B3 recall/解析度(S5 0.43)最強但 ghost 多。**OURS 用 B1 級延遲拿到接近天花板的精度**(賣點不變);B1≈B2 眩光下整片鬼影;B2 付排序代價零增益。**Latency(2026-06-05 改 pipeline-latency 模型)**:streaming 前處理報固定管線延遲(frame-size 無關)→ **OURS 0.91μs ≈ B1 0.88μs**(賣點立住)、**B2 13μs**(每 CUT 排序 O(T×N_train),~14× OURS);batch 後處理報整幀運算 → **B3 69ms、B4 30ms**(GPU)。μs vs ms 跨 ~5 數量級。圖 `metric_latency_us.png` 已改 log 軸。
+**選 A 版理由**:Colab 兩版經 `tools/compare_b4_versions.py` 比對,B 版 `b4_unet_v2.pt` recall 更高但在乾淨像素亂撈(S3 205 px 推歪、乾淨 RMSE 1.19m);A 版 `b4_unet.pt` 只在炫光區動作、乾淨區零損傷 → 採 A。
 重生:`python -m evaluation.runner --all` → `python -m evaluation.report --with-plots`(注意 Excel 別開著 csv)。
 
 ---
@@ -103,20 +104,21 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 
 ## 8. 已知問題 / 待修
 1. ✅ veiling-on-pillar(已修:veil 只灑背景)。✅ S3 遠 HR 不 bloom(已修:錐→平板)。✅ bloom gate 改 HR 材質。
-2. **B4 欠訓練**:smoke 100張 → 輸 OURS/B3;需 §7 的 residual+5000+重訓。
-3. **OURS↔B3 差距大**(B3 0.20 vs OURS 1.39):非「OURS 接近 B3」;待決定強化 OURS or 接受 B3=ceiling。
-4. **latency model**:OURS 報 13ms(序列估計)與 §1「μs 級 pipelined」賣點對不上 → 需改 latency model 反映平行/管線。
+2. ✅ **B4 正式訓練完成**:residual+weighted,A 版裝機、benchmark 重生(見 §1)。
+3. **OURS↔天花板差距**(S2:OURS 1.39 vs B3 0.20 / B4 0.147):非「OURS 接近天花板」;待決定強化 OURS or 接受 B3/B4=ceiling。
+   **新破口**:B4 在 S2/S3/S6 depth_rmse 贏 B3 → 報告不能再寫「B3 是唯一天花板」,要改成 B3(recall)vs B4(RMSE/ghost)各擅勝場。
+4. ✅ **latency model 已修(2026-06-05)**:改 pipeline-latency —— streaming 前處理(B1/B2/OURS)報固定管線深度延遲(μs,frame-size 無關),batch 後處理(B3/B4)報整幀運算(ms)。OURS 0.91μs≈B1,B2 13μs(排序瓶頸 O(T×N_train)),B3 69ms/B4 30ms。base.py latency rule + 各 estimate_latency_us 註解已同步;cost bar 圖改 log 軸。
 5. **REPORT.md §3 散文**寫死舊數字(表格正確)。**CLAUDE.md §5.4 仍寫「B3 吃 B1」、§5.5 寫 PointNet** → 待同步(實際 B3 多重回波、B4 U-Net)。
 6. **sim-tuning attack 風險**:大量手調旋鈕;補 blooming-width 對齊文獻、別在評估場景調參。
 
 ---
 
 ## 9. 下一步(建議序)
-1. **colab_v2 正式訓 B4(GLARE_W=40, 5000/60ep)→ 下載 `b4_unet_v2.pt` 放 local `training/checkpoints/b4_unet.pt` → `runner --all` + `report --with-plots` 重生 benchmark**(拿正式 B4 數字)。
-2. **報告破口待決(見 `docs/REPORT_SLIDES.md` Slide 28/29 + 對話)**:① OURS vs B3 定調(現 B3 完勝非「接近」)② latency model 一致化(OURS 報 13ms vs μs 賣點)。
-3. **Stage 2–4 報告圖**(等 B4 正式 + benchmark 重生再生)。
+1. ✅ **B4 正式訓練 + 裝機 + 重生 benchmark 完成**(2026-06-05,選 A 版 `b4_unet.pt`)。
+2. **報告破口待決(見 `docs/REPORT_SLIDES.md` Slide 28/29 + 對話)**:① 天花板定調 **改寫**——非「B3 完勝」,而是 B3(recall 最高)vs B4(RMSE/ghost 最佳)各擅勝場,OURS 用 B1 級延遲逼近;② ✅ latency model 已一致化(pipeline-latency,OURS 0.91μs)。
+3. **Stage 2–4 報告圖**(B4 正式 + benchmark 已重生,可開始生)。
 4. **S5/S6 完整 d_min(R)/ΔR_min sweep**(教授交付物;仿 `sweeps.py --ambient`)。
-5. rotation geometry(roll/tilt);修 latency model;同步 CLAUDE.md §5.4(B3 多重回波)/§5.5(B4 U-Net)。
+5. rotation geometry(roll/tilt);同步 CLAUDE.md §5.4(B3 多重回波)/§5.5(B4 U-Net)。
 
 ---
 
