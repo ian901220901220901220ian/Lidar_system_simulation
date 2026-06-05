@@ -41,7 +41,9 @@ class B4UNet(AlgorithmBase):
         self._torch = torch
         self.k_echo = int(ck.get("k_echo", K_ECHO))
         self.maxr = float(ck.get("max_range_m", SYSTEM_CONFIG['max_range_m']))
-        self.model = MiniUNet(in_ch=2 * self.k_echo, base=int(ck.get("base", 24)), out_ch=1)
+        self.residual = bool(ck.get("residual", False))
+        self.model = MiniUNet(in_ch=2 * self.k_echo, base=int(ck.get("base", 24)),
+                              out_ch=1, residual=self.residual)
         self.model.load_state_dict(ck["state_dict"])
         self.model.eval()
         self._config = SYSTEM_CONFIG
@@ -50,11 +52,14 @@ class B4UNet(AlgorithmBase):
         cfg = self._config
         X = histogram_to_input(histogram, cfg, self.k_echo)     # (2k,H,W)
         with self._torch.no_grad():
-            pred = self.model(self._torch.from_numpy(X)[None])[0, 0].numpy()   # (H,W) in [0,1]
-        depth_map = (pred * self.maxr).astype(np.float64)
+            pred = self.model(self._torch.from_numpy(X)[None])[0, 0].numpy()   # (H,W)
+        b1_depth = X[0] * self.maxr                             # channel-0 = B1 strongest echo
+        if self.residual:                                       # net predicts the B1 correction
+            depth_map = np.clip(b1_depth + pred * self.maxr, 0.0, self.maxr).astype(np.float64)
+        else:
+            depth_map = (pred * self.maxr).astype(np.float64)
         H, W = depth_map.shape
         valid_mask = np.ones((H, W), dtype=bool)
-        b1_depth = X[0] * self.maxr                             # channel-0 = B1 strongest echo
         glare_flag = np.abs(depth_map - b1_depth) > 1.0         # pixels the net moved (recovered)
         intensity_map = (X[1] * cfg['laser_pulses']).astype(np.float64)        # echo-0 intensity
         return FrameResult(depth_map=depth_map, valid_mask=valid_mask,

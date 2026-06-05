@@ -4,7 +4,8 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-06-04** — B4 mini U-Net 完成並進 benchmark、dataset 改 11 類結構化生成器(+disk/部分重疊/stripe)。**60 pytest 全過**。
+> 最後更新:**2026-06-05** — B4 改 **residual + glare-weighted loss**(病因=loss 失衡);**dataset 正式生成 7000 張(5000/1000/1000)**;`colab/`(v1 凍結)+ `colab_v2/`(weighted loss + 完整指標 notebook)訓練包;**GLARE_W sweep → 預設 40**;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`(30 頁進度報告文案)。**60 pytest 全過**。
+> ⚠️ 現在 `results/benchmark.csv` 的 B4 是 **v1(plain loss,壞掉:recall=0、ghost 最高)**;待 colab_v2 用 GLARE_W=40 正式重訓 + 重生 benchmark。
 
 ---
 
@@ -85,15 +86,18 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 類型:T0 flat / T1 單HR / T2 單normal / T3 2HR重疊 / T4 HR前+normal後重疊(眩光遮弱目標⭐) / T5 2normal重疊 / T6 多物 / T7 2HR橫向stripe / T8 2normal橫向 / T9 HR+normal橫向 / T10 開放道路。
 不變量:重疊型=前物對齊後物影像欄+**部分重疊**(overlap_frac 0.35–1.0,非總是大包小);橫向型=細高 **stripe**+間距(含次像素=解析度極限);HR 型必含 HR。
 形狀:**box / disk(圓/橢圓,新增 DISK primitive)/ cyl**。**旋轉(roll/tilt)未加**(需升級 raycaster,待辦)。
-指令:`python -m training.dataset --num_scenes 100 --viz`。目前 `data/` 有 100 張(驗證用);結構圖 `data/dataset_structure.png`(v3)。**data/ 已 gitignore**。
+指令:`python -m training.dataset --num_scenes 7000 --split 0.714286 0.142857 0.142857 --viz`。**目前 `data/` 是正式集 7000 張(train/val/test=5000/1000/1000,10.2GB),每類子資料夾 + 22 montage**。**data/ 已 gitignore**。
+- **dataset.py 改動(2026-06-05)**:simulator/scene_factory 改 **lazy import**(iter_split 不需 simulator → colab 包可不帶 simulator);新增 `--split` CLI;**manifest 路徑改 POSIX `/`**(原 Windows `\` 在 Colab 壞)+ iter_split 讀時 `.replace("\\","/")` 防禦。
 
 ---
 
-## 7. B4 mini U-Net（`training/` + `algorithms/b4_unet.py`）
-- `models.py` `MiniUNet`(3 層,base 24,264K 參數)。`b4_data.py`(histogram→多重回波 channels + GT target/mask)。`train_b4.py`(masked-L1,報 val depth RMSE vs B1)。
-- weights:**`training/checkpoints/b4_unet.pt`**(gitignore)。`algorithms/b4_unet.py` 載入推論→FrameResult,runner 有保護式註冊(torch+ckpt 在才註冊)。
-- **smoke 結果**:100 張/25ep,val RMSE 1126→186cm(贏 B1 254)。但 benchmark 上欠訓練(見 §1)。
-- **改善 B4(下一步)**:① **改預測 residual**(對 B1 修正量,背景≈0,修掉 ghost 爆高/背景抹糊)② 生 5000 + 多 epochs ③ 選配 glare-mask 輔助輸出。
+## 7. B4 mini U-Net（`training/` + `algorithms/b4_unet.py`）— residual + weighted loss
+- `models.py MiniUNet(residual=True)`:輸出 **tanh** = 對 B1 的修正量,`depth=B1+residual`(背景≈0)。`b4_data.load_split(residual=True)` 產 residual target。`b4_unet.py` 讀 ckpt `residual` 旗標重建。詳見記憶 [[b4-training-decisions]]。
+- **病因=loss 失衡**:只 ~1.3% 像素需修正(其餘要 0)→ plain masked-L1 被零主導 → v1 輸出≈0(recall=0、ghost 最高、輸 B1)。輸入沒問題(強度有給、HR 9686/normal 1333 可分;需救像素 100% 有背景峰)。
+- **解法=`_weighted_masked_l1`**(train_b4.py,CLI `--glare_weight`):眩光像素加權 (1+GLARE_W)。**sweep 定預設 GLARE_W=40**(recall 0.70 贏 OURS;w20 RMSE 最低但 recall 0.36;w80 ghost 爆)。
+- weights:`training/checkpoints/b4_unet.pt`(gitignore);v2 Drive 存 `b4_unet_v2.pt`。runner 保護式註冊。
+- **colab 訓練包**:`colab/`=v1 凍結;`colab_v2/`=weighted loss + notebook Cell 6 完整指標(RMSE/recall/ghost 表+長條圖)。抗斷線(Setup idempotent、cache/ckpt 存 Drive)。打包 `colab*.zip`(gitignore)。
+- **下一步**:colab_v2 用 GLARE_W=40 正式訓(5000/60ep)→ 下載權重 → `runner --all` 重生 benchmark。
 
 ---
 
@@ -108,10 +112,11 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 ---
 
 ## 9. 下一步(建議序)
-1. **改 B4 residual + 生 5000 + 重訓 + 重生 benchmark**(拿正式 B4 數字)。
-2. **rotation geometry**(roll/tilt;raycaster 轉物體座標系)→ dataset 更豐富後再重生 5000。
-3. **S5/S6 完整 d_min(R)/ΔR_min sweep**(教授交付物;仿 `sweeps.py --ambient`)。
-4. 修 latency model;同步 CLAUDE.md §5.4/5.5、REPORT 散文。
+1. **colab_v2 正式訓 B4(GLARE_W=40, 5000/60ep)→ 下載 `b4_unet_v2.pt` 放 local `training/checkpoints/b4_unet.pt` → `runner --all` + `report --with-plots` 重生 benchmark**(拿正式 B4 數字)。
+2. **報告破口待決(見 `docs/REPORT_SLIDES.md` Slide 28/29 + 對話)**:① OURS vs B3 定調(現 B3 完勝非「接近」)② latency model 一致化(OURS 報 13ms vs μs 賣點)。
+3. **Stage 2–4 報告圖**(等 B4 正式 + benchmark 重生再生)。
+4. **S5/S6 完整 d_min(R)/ΔR_min sweep**(教授交付物;仿 `sweeps.py --ambient`)。
+5. rotation geometry(roll/tilt);修 latency model;同步 CLAUDE.md §5.4(B3 多重回波)/§5.5(B4 U-Net)。
 
 ---
 
@@ -120,5 +125,7 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 **algorithms/**:base(+extract_top_k_echoes)、b1_strongest、b2_oscfar、ours、b3_udf(多重回波)、b4_unet(U-Net wrapper)
 **training/**:scene_factory(11類)、dataset(結構化+montage)、b4_data、models(MiniUNet)、train_b4、checkpoints/(gitignore)
 **evaluation/**:metrics(depth-layer mIoU)、runner(5 演算法,b4 保護式)、plots、report、sweeps
-**tools/**:show_veil、compare_veil_beam、sweep_isat_zones、sweep_specular_isat、tune_oscfar_alpha、dataset_structure_diagram(v3)、calibrate_optics、probe_*
+**tools/**:show_veil、compare_veil_beam、sweep_isat_zones、sweep_specular_isat、tune_oscfar_alpha、dataset_structure_diagram(v3)、calibrate_optics、probe_*、**report_stage1_figures(8 張 Stage1 報告圖→results/report/stage1/)**
 **tests/**(60):geometry/optics/spad_model/ground_truth/b1/b2/ours/b3/dataset
+**colab/**(v1 凍結)、**colab_v2/**(weighted loss):config+algorithms+training 快照 + `b4_train_colab.ipynb`(抗斷線)+ README;不含 simulator。打包 `colab*.zip`(gitignore)。
+**docs/REPORT_SLIDES.md**:30 頁進度報告 PPT 逐頁英文文案(RW1-5 缺口、Stage1-4、dataset/training)。walk 驗證圖定調=sub-bin 有界(別宣稱處處 1-3cm)。

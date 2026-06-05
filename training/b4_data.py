@@ -36,22 +36,35 @@ def histogram_to_input(histogram, config=SYSTEM_CONFIG, k=K_ECHO):
     return np.stack(chans, axis=0).astype(np.float32)            # (2k,H,W)
 
 
-def target_and_mask(true_distance, config=SYSTEM_CONFIG):
-    """GT depth -> (target_norm (1,H,W), mask (1,H,W)). Masks unmeasurable (>= max range) pixels."""
+def target_and_mask(true_distance, b1_depth_norm=None, config=SYSTEM_CONFIG):
+    """GT depth -> (target_norm (1,H,W), mask (1,H,W)). Masks unmeasurable (>= max range) pixels.
+
+    b1_depth_norm (H,W) given -> residual mode: target is the correction on B1,
+        (gt - b1) / max_range in [-1,1] (clean/background pixels -> ~0). Else absolute depth.
+    """
     maxr = config['max_range_m']
     gt = np.asarray(true_distance, dtype=np.float64)
     mask = np.isfinite(gt) & (gt < maxr * 0.999)
-    target = np.clip(gt, 0.0, maxr) / maxr
+    gt_norm = np.clip(gt, 0.0, maxr) / maxr
+    if b1_depth_norm is None:
+        target = gt_norm
+    else:
+        target = np.clip(gt_norm - np.asarray(b1_depth_norm, dtype=np.float64), -1.0, 1.0)
     return target[None].astype(np.float32), mask[None].astype(np.float32)
 
 
-def load_split(data_dir, split, config=SYSTEM_CONFIG, k=K_ECHO, limit=None):
-    """Load a split into stacked arrays (X, target, mask, gt_depth) for training/eval."""
+def load_split(data_dir, split, config=SYSTEM_CONFIG, k=K_ECHO, limit=None, residual=True):
+    """Load a split into stacked arrays (X, target, mask, gt_depth) for training/eval.
+
+    residual=True : target is the depth correction on B1 (channel 0 of X); see target_and_mask.
+    """
     from training.dataset import iter_split
     Xs, Ts, Ms, Gs = [], [], [], []
     for i, d in iter_split(data_dir, split):
-        Xs.append(histogram_to_input(d["histogram"], config, k))
-        t, m = target_and_mask(d["true_distance"], config)
+        X = histogram_to_input(d["histogram"], config, k)       # (2k,H,W); ch0 = B1 depth_norm
+        Xs.append(X)
+        b1n = X[0] if residual else None
+        t, m = target_and_mask(d["true_distance"], b1n, config)
         Ts.append(t); Ms.append(m); Gs.append(d["true_distance"].astype(np.float32))
         if limit and len(Xs) >= limit:
             break

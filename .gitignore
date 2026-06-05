@@ -7,6 +7,13 @@ __pycache__/
 
 # 訓練權重
 training/checkpoints/
+colab/training/checkpoints/
+colab_v2/training/checkpoints/
+# Colab 包的資料快取(data/ 已涵蓋 colab*/data/)
+colab/data/
+colab_v2/data/
+# 打包好的上傳 zip(可重生,含 data.zip 10GB / colab*.zip)
+*.zip
 
 # 暫存診斷腳本
 _diag.py

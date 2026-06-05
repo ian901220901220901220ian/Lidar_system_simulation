@@ -28,9 +28,17 @@ class _DoubleConv(nn.Module):
 
 
 class MiniUNet(nn.Module):
-    """3-level U-Net. in_ch = 2*K multi-echo channels; out = 1 (cleaned depth, normalized 0-1)."""
-    def __init__(self, in_ch=6, base=24, out_ch=1):
+    """3-level U-Net. in_ch = 2*K multi-echo channels; out = 1.
+
+    residual=False : output is the cleaned depth normalized to [0,1] (sigmoid).
+    residual=True  : output is the depth CORRECTION on B1 in [-1,1] (tanh), so the final
+                     depth is b1_depth + out*max_range. Background / clean pixels -> ~0, so the
+                     net only learns the sparse glare corrections instead of repainting the whole
+                     scene (which blurred the background and spiked ghost count in absolute mode).
+    """
+    def __init__(self, in_ch=6, base=24, out_ch=1, residual=False):
         super().__init__()
+        self.residual = residual
         self.e1 = _DoubleConv(in_ch, base)
         self.e2 = _DoubleConv(base, base * 2)
         self.bott = _DoubleConv(base * 2, base * 4)
@@ -47,7 +55,8 @@ class MiniUNet(nn.Module):
         b = self.bott(self.pool(e2))                 # (B,4base,32,32)
         d2 = self.d2(torch.cat([self.up2(b), e2], dim=1))
         d1 = self.d1(torch.cat([self.up1(d2), e1], dim=1))
-        return torch.sigmoid(self.out(d1))           # depth normalized to [0,1]
+        out = self.out(d1)
+        return torch.tanh(out) if self.residual else torch.sigmoid(out)
 
 
 def count_params(model):

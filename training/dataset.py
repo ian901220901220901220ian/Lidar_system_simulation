@@ -27,8 +27,10 @@ import os
 import numpy as np
 
 from config import SYSTEM_CONFIG, OPTICS_CONFIG, PROJECT_ROOT
-from simulator.histogram import Simulator
-from training.scene_factory import build_scene, SCENE_TYPES
+# NOTE: simulator.histogram (Simulator) and training.scene_factory (build_scene, SCENE_TYPES)
+# are imported LAZILY inside the generation/montage functions. This keeps iter_split() (the
+# only thing the B4 training pipeline needs) usable without the simulator package present -
+# which is what lets the slim Colab training bundle drop the whole simulator/ tree.
 
 DEFAULT_OUT = os.path.join(PROJECT_ROOT, "data")
 _NOISE_SEED_OFFSET = 1_000_000
@@ -60,6 +62,8 @@ def generate_dataset(num_scenes=100, out_dir=DEFAULT_OUT, seed0=0, weights=DEFAU
                      split=(0.7, 0.15, 0.15), vary_ambient=True, viz=False,
                      config=SYSTEM_CONFIG, optics_config=OPTICS_CONFIG, force=False, verbose=True):
     """Generate the dataset: per-type subfolders, per-type train/val/test split, manifest."""
+    from simulator.histogram import Simulator
+    from training.scene_factory import build_scene, SCENE_TYPES
     os.makedirs(out_dir, exist_ok=True)
     counts = _counts_for_total(num_scenes, weights)
     rng_master = np.random.RandomState(seed0)
@@ -77,7 +81,7 @@ def generate_dataset(num_scenes=100, out_dir=DEFAULT_OUT, seed0=0, weights=DEFAU
             scfg = dict(config); scfg['ambient_kcps'] = amb
             factors["ambient_kcps"] = round(amb, 0)
             path = os.path.join(fdir, f"scene_{k:05d}.npz")
-            rel = os.path.join(folder, f"scene_{k:05d}.npz")
+            rel = f"{folder}/scene_{k:05d}.npz"   # POSIX separator: manifest must be portable (Win->Colab)
             if force or not os.path.exists(path):
                 sim = Simulator(scfg, optics_config)
                 noise_rng = np.random.RandomState(seed0 + sidx + _NOISE_SEED_OFFSET)
@@ -111,7 +115,8 @@ def iter_split(data_dir, split="test"):
     for e in manifest["scenes"]:
         if e["split"] != split:
             continue
-        d = dict(np.load(os.path.join(data_dir, e["path"])))
+        rel = e["path"].replace("\\", "/")          # tolerate Windows-generated manifests on Linux
+        d = dict(np.load(os.path.join(data_dir, *rel.split("/"))))
         yield i, d
         i += 1
 
@@ -123,6 +128,7 @@ def _render_all_montages(out_dir, manifest, config, max_per_type=12):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from training.scene_factory import SCENE_TYPES
 
     by_type = {}
     for e in manifest["scenes"]:
@@ -198,8 +204,12 @@ def main():
     p.add_argument("--no-vary-ambient", action="store_true", help="fix ambient at config value")
     p.add_argument("--viz", action="store_true", help="render per-type montages")
     p.add_argument("--force", action="store_true", help="regenerate existing scenes")
+    p.add_argument("--split", type=float, nargs=3, metavar=("TRAIN", "VAL", "TEST"),
+                   default=(0.7, 0.15, 0.15),
+                   help="train/val/test fractions per type (e.g. 0.7143 0.1429 0.1429 "
+                        "for ~5000/1000/1000 at --num_scenes 7000)")
     args = p.parse_args()
-    generate_dataset(num_scenes=args.num_scenes, out_dir=args.output,
+    generate_dataset(num_scenes=args.num_scenes, out_dir=args.output, split=tuple(args.split),
                      vary_ambient=not args.no_vary_ambient, viz=args.viz, force=args.force)
 
 
