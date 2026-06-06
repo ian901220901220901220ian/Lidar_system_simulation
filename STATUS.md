@@ -48,7 +48,9 @@
 通用:128×128、FOV 10°、背景牆 28m、**雷射 uniform**、bin 0.375m。眩光分層(只繞 HR):HR 表面→blooming(同深度 halo ~6px)→veiling(halo 外緣 4px 環帶,鬼影散 5–18m)。
 - **S1** flat 無眩光(健全檢查) **S2** 單 HR 方塊@5m(主場) **S3** 多物:5m HR標誌+8m 人體柱(非HR)+12m HR**平板**(原圓柱錐太暗,改正對平板才炫光)
 - **S4** ambient sweep(benchmark 取重度退化點 20000;完整 `sweeps.py --ambient`) **S5** 橫向 stripe 間距 d(d_min) **S6** 前後堆疊 HR ΔR(ΔR_min)
-- ⚠️ S5/S6 benchmark 只放單一 representative case;**完整 d_min(R)/ΔR_min sweep 尚未做**。
+- ✅ **S5 完整 d_min(R) sweep 已做(2026-06-06,`sweeps.py --lateral`)**:depth R∈{3,5,7.5,10,15,20,25}m × gap∈{50..1}cm,可解析判定=縫隙報出背景(>50% gap px 讀過 R↔背景中點)。結果:OURS 比 B1/B2 細 ~5×(10m:OURS 4cm vs B1/B2 30cm),逼近 B3(1-2cm);B4≈OURS。輸出 `s5_lateral_resolution_sweep.csv`+`s5_dmin_table.csv`+`figures/s5_lateral_resolution_sweep.png`。⚠️ R=25m 列退化(5cm stripe ~1.5px 太暗→blooming 弱→naive 反而易解析),已知測試有效邊界。
+- ⚠️ **S6 完整 ΔR_min sweep 仍未做**(僅 benchmark 單一 representative)。
+- **S6 mIoU=0.33 釐清(2026-06-06)**:非演算法解析失敗、非 pile-up 特別嚴重(S2/S6 walk 相同,~2bins≈1脈衝寬)。是 mIoU 絕對深度配層在「兩個近層(差1m)+ 均勻 ~0.8m walk」下跨 tol 邊界錯位(前箱>tol掉背景、後箱貼成前箱層)。S2 只一個物體層+遠背景故不受影響。mIoU 維持不動(使用者決定),敘事別把 S6 mIoU 讀成「解析不出」。
 
 ---
 
@@ -117,7 +119,7 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 1. ✅ **B4 正式訓練 + 裝機 + 重生 benchmark 完成**(2026-06-05,選 A 版 `b4_unet.pt`)。
 2. **報告破口待決(見 `docs/REPORT_SLIDES.md` Slide 28/29 + 對話)**:① 天花板定調 **改寫**——非「B3 完勝」,而是 B3(recall 最高)vs B4(RMSE/ghost 最佳)各擅勝場,OURS 用 B1 級延遲逼近;② ✅ latency model 已一致化(pipeline-latency,OURS 0.91μs)。
 3. **Stage 2–4 報告圖**(B4 正式 + benchmark 已重生,可開始生)。
-4. **S5/S6 完整 d_min(R)/ΔR_min sweep**(教授交付物;仿 `sweeps.py --ambient`)。
+4. ✅ S5 完整 d_min(R) sweep 已做(`sweeps.py --lateral`);**S6 ΔR_min sweep 仍待做**(仿 S5,變 ΔR×foreground 深度)。
 5. rotation geometry(roll/tilt);同步 CLAUDE.md §5.4(B3 多重回波)/§5.5(B4 U-Net)。
 
 ---
