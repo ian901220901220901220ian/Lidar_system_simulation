@@ -22,6 +22,46 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+
+def set_paper_style():
+    """Apply a consistent publication-quality matplotlib style (call once on import).
+
+    Larger fonts, crisp 200-dpi export, light grid behind the data, top/right spines
+    removed (re-enable per-axis for image/heatmap plots). Shared by plots.py, sweeps.py
+    and the report-figure tools so every report figure has the same look.
+    """
+    matplotlib.rcParams.update({
+        "figure.dpi": 120,
+        "savefig.dpi": 200,
+        "savefig.bbox": "tight",
+        "font.family": "DejaVu Sans",
+        "font.size": 12,
+        "axes.titlesize": 14,
+        "axes.titleweight": "bold",
+        "axes.labelsize": 12.5,
+        "axes.labelweight": "medium",
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.axisbelow": True,
+        "axes.grid": True,
+        "grid.color": "#b0b0b0",
+        "grid.alpha": 0.35,
+        "grid.linewidth": 0.6,
+        "legend.fontsize": 10,
+        "legend.frameon": True,
+        "legend.framealpha": 0.92,
+        "legend.edgecolor": "#cccccc",
+        "xtick.labelsize": 10.5,
+        "ytick.labelsize": 10.5,
+        "lines.linewidth": 2.2,
+        "lines.markersize": 6,
+        "figure.facecolor": "white",
+        "savefig.facecolor": "white",
+    })
+
+
+set_paper_style()
+
 DEFAULT_CSV = "results/benchmark.csv"
 DEFAULT_FIG_DIR = "results/figures"
 

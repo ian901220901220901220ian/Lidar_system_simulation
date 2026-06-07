@@ -38,9 +38,9 @@ LATERAL_CSV = os.path.join(RESULTS_DIR, "s5_lateral_resolution_sweep.csv")
 LATERAL_DMIN_CSV = os.path.join(RESULTS_DIR, "s5_dmin_table.csv")
 
 # Professor deliverable: full d_min(R) lateral-resolution sweep over the two free
-# variables - stripe depth R (3..25 m) and edge-to-edge gap d (cm). The canonical
-# benchmark uses one representative (R=5 m, d=10 cm); this maps the resolution limit.
-S5_SWEEP_RANGES_M = [3.0, 5.0, 7.5, 10.0, 15.0, 20.0, 25.0]
+# variables - stripe depth R (3..25 m, every 1 m) and edge-to-edge gap d (cm). The
+# canonical benchmark uses one representative (R=5 m, d=10 cm); this maps the limit.
+S5_SWEEP_RANGES_M = [float(r) for r in range(3, 26)]   # 3, 4, ..., 25 m
 
 
 def ambient_sweep(algos=None, out_csv=AMBIENT_CSV, verbose=True):
@@ -212,53 +212,87 @@ def _write_dmin_table(rows, algos, ranges):
     print(f"wrote {LATERAL_DMIN_CSV}")
 
 
-def _plot_lateral_sweep(rows, algos, ranges, gaps):
-    """Two panels: d_min(R) curve per algorithm + a resolved/merged heatmap grid."""
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5.2),
-                                   gridspec_kw={"width_ratios": [1, 1.1]})
-    # --- panel 1: d_min vs R (lower = finer resolution) ---
-    cap = max(gaps) * 1.3                                # plot "never resolved" above the top gap
+def _dmin_curve(rows, algos, ranges, gaps):
+    """{algo: [d_min per R]} with 'never resolved' mapped to cap (above the top gap)."""
+    cap = max(gaps) * 1.3
+    out = {}
     for a in algos:
         ys = []
         for R in ranges:
             rg = [r["gap_cm"] for r in rows
                   if r["range_m"] == R and r["algorithm"] == a and r["resolved"]]
             ys.append(min(rg) if rg else cap)
-        ax1.plot(ranges, ys, color=ALGO_COLORS[a], marker="*" if a == "ours" else "o",
-                 lw=2, ms=10 if a == "ours" else 6, label=ALGO_LABELS[a])
-    ax1.axhline(cap, ls=":", color="grey", lw=1)
-    ax1.text(ranges[0], cap, " never resolved", va="bottom", fontsize=8, color="grey")
-    ax1.set_xlabel("stripe depth R (m)")
-    ax1.set_ylabel("d_min  (cm, smallest resolved gap)")
-    ax1.set_title("Lateral resolution limit d_min(R)  (lower = better)")
-    ax1.grid(True, alpha=0.3)
-    ax1.legend(fontsize=8)
+        out[a] = ys
+    return out, cap
 
-    # --- panel 2: resolved heatmap (OURS) R x gap ---
-    a = "ours" if "ours" in algos else algos[0]
-    grid = np.full((len(gaps), len(ranges)), np.nan)
-    for ri, R in enumerate(ranges):
-        for gi, d in enumerate(gaps):
-            hit = [r["resolved"] for r in rows
-                   if r["range_m"] == R and r["gap_cm"] == d and r["algorithm"] == a]
-            if hit:
-                grid[gi, ri] = hit[0]
-    im = ax2.imshow(grid, aspect="auto", cmap="RdYlGn", vmin=0, vmax=1, origin="upper")
-    ax2.set_xticks(range(len(ranges)))
-    ax2.set_xticklabels([f"{R:g}" for R in ranges])
-    ax2.set_yticks(range(len(gaps)))
-    ax2.set_yticklabels([f"{d}" for d in gaps])
-    ax2.set_xlabel("stripe depth R (m)")
-    ax2.set_ylabel("gap d (cm)")
-    ax2.set_title(f"{ALGO_LABELS[a]}: resolved (green) vs merged (red)")
-    fig.colorbar(im, ax=ax2, ticks=[0, 1], label="resolved")
-    fig.suptitle("S5 lateral resolution sweep: depth x gap", fontsize=13)
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    out = os.path.join(get_figures_dir(), "s5_lateral_resolution_sweep.png")
+
+def _plot_dmin_curve(rows, algos, ranges, gaps):
+    """d_min(R) per algorithm: the depth-resolution curve (lower = finer)."""
+    curves, cap = _dmin_curve(rows, algos, ranges, gaps)
+    fig, ax = plt.subplots(figsize=(8.5, 5.2))
+    for a in algos:
+        # B1 == B2 (both lock the strongest peak) -> dash B1 so it is visible under B2
+        ls = (0, (6, 4)) if a == "b1" else "-"
+        ax.plot(ranges, curves[a], color=ALGO_COLORS[a], marker="*" if a == "ours" else "o",
+                lw=2.6 if a == "ours" else 2.0, ls=ls,
+                ms=10 if a == "ours" else 5.5, label=ALGO_LABELS[a])
+    ax.axhline(cap, ls=":", color="grey", lw=1)
+    ax.text(ranges[0], cap, " never resolved", va="bottom", fontsize=8, color="grey")
+    ax.set_xlabel("HR stripe depth R (m)")
+    ax.set_ylabel("d_min  (cm, smallest resolvable gap)")
+    ax.set_title("Depth-resolution: lateral d_min(R) per algorithm  (lower = better)")
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=9)
+    fig.tight_layout()
+    out = os.path.join(get_figures_dir(), "s5_dmin_curve.png")
     fig.savefig(out, dpi=150)
     plt.close(fig)
     print(f"wrote {out}")
     return out
+
+
+def _plot_resolved_grids(rows, algos, ranges, gaps):
+    """Per-algorithm resolved/merged heatmap (R x gap), as small multiples."""
+    n = len(algos)
+    fig, axes = plt.subplots(1, n, figsize=(3.2 * n, 4.6), sharey=True)
+    if n == 1:
+        axes = [axes]
+    im = None
+    for ax, a in zip(axes, algos):
+        grid = np.full((len(gaps), len(ranges)), np.nan)
+        for ri, R in enumerate(ranges):
+            for gi, d in enumerate(gaps):
+                hit = [r["resolved"] for r in rows
+                       if r["range_m"] == R and r["gap_cm"] == d and r["algorithm"] == a]
+                if hit:
+                    grid[gi, ri] = hit[0]
+        im = ax.imshow(grid, aspect="auto", cmap="RdYlGn", vmin=0, vmax=1, origin="upper")
+        ax.grid(False)                                 # no grid over the heatmap
+        for sp in ax.spines.values():                  # full box border (global style drops top/right)
+            sp.set_visible(True)
+        # label ~every 2nd range tick to avoid clutter at 1 m spacing
+        xt = list(range(0, len(ranges), 2))
+        ax.set_xticks(xt)
+        ax.set_xticklabels([f"{ranges[i]:g}" for i in xt], fontsize=9)
+        ax.set_xlabel("R (m)")
+        ax.set_title(ALGO_LABELS[a], fontsize=11)
+    axes[0].set_yticks(range(len(gaps)))
+    axes[0].set_yticklabels([f"{d}" for d in gaps], fontsize=8)
+    axes[0].set_ylabel("gap d (cm)")
+    fig.colorbar(im, ax=axes, ticks=[0, 1], label="resolved (green) / merged (red)",
+                 fraction=0.025, pad=0.01)
+    fig.suptitle("S5 lateral resolution per algorithm: resolved across depth x gap", fontsize=13)
+    out = os.path.join(get_figures_dir(), "s5_resolved_grids.png")
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    print(f"wrote {out}")
+    return out
+
+
+def _plot_lateral_sweep(rows, algos, ranges, gaps):
+    """Depth-resolution curve + per-algorithm resolved heatmaps."""
+    _plot_dmin_curve(rows, algos, ranges, gaps)
+    _plot_resolved_grids(rows, algos, ranges, gaps)
 
 
 def main():

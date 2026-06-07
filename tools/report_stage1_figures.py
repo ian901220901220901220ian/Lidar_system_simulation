@@ -20,6 +20,9 @@ from simulator import scenes
 from simulator.histogram import Simulator
 from algorithms.b1_strongest import B1StrongestEcho
 from evaluation.runner import build_scene_data, run_algorithm
+from evaluation.plots import set_paper_style
+
+set_paper_style()                                       # shared publication style
 
 OUT = os.path.join(PROJECT_ROOT, "results", "report", "stage1")
 os.makedirs(OUT, exist_ok=True)

@@ -4,7 +4,7 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-06-05** — **B4 正式訓練完成並裝機重生 benchmark**(residual + glare-weighted loss)。Colab 訓出兩版,經 `tools/compare_b4_versions.py` 比對:**選保守的 A 版 `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷)而非 B 版 `b4_unet_v2.pt`(recall 更高但會污染乾淨像素,S3 乾淨 RMSE 飆 1.19m)。`benchmark.csv` + `REPORT.md` + 18 圖已用 A 版重生。早先:dataset 正式 7000 張(5000/1000/1000);`colab/`(凍結)+ `colab_v2/`(weighted)訓練包;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`。**60 pytest 全過**。
+> 最後更新:**2026-06-07** — latency 改 pipeline-latency 模型(OURS 0.91μs≈B1);S5 d_min(R) sweep 加密每 1m + 每演算法 depth-resolution 圖;**全報告圖套統一 publication style(`evaluation.plots.set_paper_style`)並全部重生**(benchmark 18 圖 + S5×2 + S4 + Stage-1×8)。**2026-06-05** — **B4 正式訓練完成並裝機重生 benchmark**(residual + glare-weighted loss)。Colab 訓出兩版,經 `tools/compare_b4_versions.py` 比對:**選保守的 A 版 `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷)而非 B 版 `b4_unet_v2.pt`(recall 更高但會污染乾淨像素,S3 乾淨 RMSE 飆 1.19m)。`benchmark.csv` + `REPORT.md` + 18 圖已用 A 版重生。早先:dataset 正式 7000 張(5000/1000/1000);`colab/`(凍結)+ `colab_v2/`(weighted)訓練包;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`。**60 pytest 全過**。
 > ⚠️ 報告敘事待更新:新 B4 在 depth_rmse 上 **S2/S3/S6 反而贏過 B3**(ghost 極少、乾淨像素零損傷),但 background_recall 仍低於 B3。天花板已非「B3 完勝」→ 變成 **B3(recall 最高)vs B4(RMSE/ghost 最佳)各擅勝場**。見 §1 與選項2 破口。
 
 ---
@@ -48,7 +48,7 @@
 通用:128×128、FOV 10°、背景牆 28m、**雷射 uniform**、bin 0.375m。眩光分層(只繞 HR):HR 表面→blooming(同深度 halo ~6px)→veiling(halo 外緣 4px 環帶,鬼影散 5–18m)。
 - **S1** flat 無眩光(健全檢查) **S2** 單 HR 方塊@5m(主場) **S3** 多物:5m HR標誌+8m 人體柱(非HR)+12m HR**平板**(原圓柱錐太暗,改正對平板才炫光)
 - **S4** ambient sweep(benchmark 取重度退化點 20000;完整 `sweeps.py --ambient`) **S5** 橫向 stripe 間距 d(d_min) **S6** 前後堆疊 HR ΔR(ΔR_min)
-- ✅ **S5 完整 d_min(R) sweep 已做(2026-06-06,`sweeps.py --lateral`)**:depth R∈{3,5,7.5,10,15,20,25}m × gap∈{50..1}cm,可解析判定=縫隙報出背景(>50% gap px 讀過 R↔背景中點)。結果:OURS 比 B1/B2 細 ~5×(10m:OURS 4cm vs B1/B2 30cm),逼近 B3(1-2cm);B4≈OURS。輸出 `s5_lateral_resolution_sweep.csv`+`s5_dmin_table.csv`+`figures/s5_lateral_resolution_sweep.png`。⚠️ R=25m 列退化(5cm stripe ~1.5px 太暗→blooming 弱→naive 反而易解析),已知測試有效邊界。
+- ✅ **S5 完整 d_min(R) sweep 已做(2026-06-07 加密到每 1m,`sweeps.py --lateral`)**:depth R∈{3,4,…,25}m × gap∈{50..1}cm,可解析判定=縫隙報出背景(>50% gap px 讀過 R↔背景中點)。結果:OURS 退化單調 1→2→4→6cm(3–20m),比 B1/B2(~30cm)細 ~5×,逼近 B3(1-2cm);B4≈OURS。輸出 `s5_lateral_resolution_sweep.csv`+`s5_dmin_table.csv`+ 圖 `s5_dmin_curve.png`(d_min(R) 曲線)+`s5_resolved_grids.png`(每演算法 resolved 熱圖)。⚠️ R≥21m 退化/噪(5cm stripe ~1.5px 太暗→blooming 弱),已知測試有效邊界。
 - ⚠️ **S6 完整 ΔR_min sweep 仍未做**(僅 benchmark 單一 representative)。
 - **S6 mIoU=0.33 釐清(2026-06-06)**:非演算法解析失敗、非 pile-up 特別嚴重(S2/S6 walk 相同,~2bins≈1脈衝寬)。是 mIoU 絕對深度配層在「兩個近層(差1m)+ 均勻 ~0.8m walk」下跨 tol 邊界錯位(前箱>tol掉背景、後箱貼成前箱層)。S2 只一個物體層+遠背景故不受影響。mIoU 維持不動(使用者決定),敘事別把 S6 mIoU 讀成「解析不出」。
 
