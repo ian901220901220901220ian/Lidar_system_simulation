@@ -23,7 +23,7 @@
 | **B2** OS-CFAR | pre | histogram | 經典自適應偵測;single-target 只鎖最強峰=鬼影 → 精度≈B1、latency 16×/FLOPs 64× |
 | **OURS** ⭐ | pre | histogram | single-pass in-histogram;Stage0-3 用第二峰即時撈背景。**B1 級延遲** |
 | **B3** UDF | post | **多重回波點雲** | 幾何後處理天花板:top-4 回波→MSAC 背景平面→遮擋判據撈回。**最準** |
-| **B4** U-Net | post | **多重回波 channels** | DL 後處理:mini U-Net(264K 參數,非 PointNet)。目前欠訓練(smoke) |
+| **B4** U-Net | post | **多重回波 channels** | DL 後處理:mini U-Net(264K 參數,非 PointNet)。residual+weighted 正式訓練完成,裝 A 版 |
 
 ---
 
@@ -70,7 +70,7 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 2. **B1=平台關抗炫光**(與 OURS 共用 CoM)→ 非眩光像素 B1≡OURS。B1/OURS 永遠輸出深度(無 invalid)。
 3. **OURS noise_floor=已知 ambient count**(不從 bin 估)。
 4. **B3 吃多重回波點雲**(非 B1 塌縮深度;B1 丟掉 halo 的背景第二峰→B3 沒它就贏不了)。**遮擋判據**:有背景回波=鬼影→撈回實測背景;不透明物體遮背景→保留。乾淨背景/物體不碰。
-5. **B4=mini U-Net(grid)非 PointNet**(資料是 128×128 網格,CNN 用空間鄰域;PointNet 丟掉)。輸入=多重回波 channels(top-3 深度+強度=6ch,channel0=B1)。輸出目前=絕對深度(**待改 residual**)。
+5. **B4=mini U-Net(grid)非 PointNet**(資料是 128×128 網格,CNN 用空間鄰域;PointNet 丟掉)。輸入=多重回波 channels(top-3 深度+強度=6ch,channel0=B1)。輸出=**residual(tanh)對 B1 修正量**,depth=clip(B1+residual×max_range)。
 6. **mIoU=depth-layer**(同深度物體合併成層;tol=MATCH_TOL_M 0.75 吸收 pile-up walk)。完美預測天花板 ~0.97。
 7. **眩光分層 gate=HR 材質**(`hr_pixel_mask`,GT 與渲染共用),非強度門檻(否則暗的遠 HR 不 bloom、近的亮 normal 會 bloom)。強度只決定 bloom 寬度。
 
@@ -110,7 +110,7 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 3. **OURS↔天花板差距**(S2:OURS 1.39 vs B3 0.20 / B4 0.147):非「OURS 接近天花板」;待決定強化 OURS or 接受 B3/B4=ceiling。
    **新破口**:B4 在 S2/S3/S6 depth_rmse 贏 B3 → 報告不能再寫「B3 是唯一天花板」,要改成 B3(recall)vs B4(RMSE/ghost)各擅勝場。
 4. ✅ **latency model 已修(2026-06-05)**:改 pipeline-latency —— streaming 前處理(B1/B2/OURS)報固定管線深度延遲(μs,frame-size 無關),batch 後處理(B3/B4)報整幀運算(ms)。OURS 0.91μs≈B1,B2 13μs(排序瓶頸 O(T×N_train)),B3 69ms/B4 30ms。base.py latency rule + 各 estimate_latency_us 註解已同步;cost bar 圖改 log 軸。
-5. **REPORT.md §3 散文**寫死舊數字(表格正確)。**CLAUDE.md §5.4 仍寫「B3 吃 B1」、§5.5 寫 PointNet** → 待同步(實際 B3 多重回波、B4 U-Net)。
+5. **REPORT.md §3 散文**寫死舊數字(表格正確)。✅ **CLAUDE.md §5.4/§5.5 已同步(2026-06-07)**:§5.4 改為 B3 吃多重回波點雲+MSAC 背景平面+遮擋判據;§5.5 改為 mini U-Net(grid CNN,非 PointNet)+6ch 多重回波輸入+residual+glare-weighted loss。
 6. **sim-tuning attack 風險**:大量手調旋鈕;補 blooming-width 對齊文獻、別在評估場景調參。
 
 ---
@@ -120,7 +120,7 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 2. **報告破口待決(見 `docs/REPORT_SLIDES.md` Slide 28/29 + 對話)**:① 天花板定調 **改寫**——非「B3 完勝」,而是 B3(recall 最高)vs B4(RMSE/ghost 最佳)各擅勝場,OURS 用 B1 級延遲逼近;② ✅ latency model 已一致化(pipeline-latency,OURS 0.91μs)。
 3. **Stage 2–4 報告圖**(B4 正式 + benchmark 已重生,可開始生)。
 4. ✅ S5 完整 d_min(R) sweep 已做(`sweeps.py --lateral`);**S6 ΔR_min sweep 仍待做**(仿 S5,變 ΔR×foreground 深度)。
-5. rotation geometry(roll/tilt);同步 CLAUDE.md §5.4(B3 多重回波)/§5.5(B4 U-Net)。
+5. rotation geometry(roll/tilt);REPORT.md §3 散文舊數字更新。
 
 ---
 

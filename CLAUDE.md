@@ -265,97 +265,84 @@ energy_ratio = peak_2.count / peak_1.count  # 計算但暫不用於決策
 **定位**:同領域(SPAD glare suppression)但不同處理層級(點雲後處理)的代表
 
 **Category**:POST_PROCESSING
-**Input**:point_cloud (來自 B1 strongest-echo 輸出 → unproject 投影)
-**Output**:cleaned point_cloud → 投回 depth_map[H, W]
+**Input**:histogram[H, W, T] → extract top-K(=4) echoes → **多重回波點雲** (x,y,z,intensity)。
+**不是** B1 塌縮深度 —— B1 在 halo 丟掉的「背景第二峰」正是 B3 撈回的關鍵(沒它就贏不了)。
+**Output**:cleaned depth_map[H, W]
 
-**演算法**:
+**演算法**(實作見 `algorithms/b3_udf.py`):
 ```
+Step 0: Extract top-K echoes per pixel → multi-echo point cloud (x, y, z, intensity)
 Step 1: Intensity Threshold
 ─────────────────────────────
-for each point p:
-    if p.intensity < I_thr:
-        mark p as veiling noise → remove
+for each echo p:
+    if p.intensity < I_thr:  drop from `valid` (veiling noise)
 
-Step 2: MSAC Plane Fitting
-──────────────────────────
-for each local neighborhood (k-NN, k=20):
-    fit best plane using MSAC
-    classify points as inlier / outlier
-    remove outliers (range anomaly correction)
+Step 2: MSAC Background-Plane Fit
+─────────────────────────────────
+MSAC fit the dominant plane over ALL echoes = the background geometry
+each echo → inlier (on background plane) / outlier (foreground or ghost in front of it)
 
-Step 3: Adaptive Error Ellipse
-───────────────────────────────
-for each point cluster:
-    compute local density σ
-    build error ellipse with adaptive size (2.5σ)
-    remove points outside ellipse (blooming removal)
-
-Output: cleaned point_cloud → reproject to depth_map[H, W]
+Step 3: Occlusion-based Recovery (核心)
+────────────────────────────────────────
+# 物理判據: 不透明物體 OCCLUDES 背景 → 該像素「沒有」背景回波;
+#           bloom/veil/range-anomaly 是「疊」在仍可見的背景上 → 該像素「保有」背景回波。
+for each pixel:
+    if pixel has an on-plane background echo:    # 近返回是 ghost
+        recover → background-plane distance
+    else:                                        # 真實不透明物體
+        keep the strongest (real) echo
+Output: reproject → cleaned depth_map[H, W]
 ```
 
 **參數(放 config)**:
-- `I_thr` = 5% of max intensity (場景間自適應)
-- `msac_inlier_threshold_m` = 0.05
-- `ellipse_sigma_multiplier` = 2.5
-- `knn_neighbors` = 20
+- `I_thr_ratio` = 0.05 (5% of max intensity)
+- `msac_inlier_thr_m` = 0.05
+- `front_tol_m` = 1.0 (近返回比背景平面近多少才算 ghost)
+- `msac_iters` = 100
+- `K`(echoes / pixel) = 4
 
-**Unprojection / Reprojection**:
-- 用 simulator config 中的內參 (focal_x, focal_y, cx, cy) 做投影
-- 投回時用 splatting (每個點影響周圍 3×3 pixel)
-
-**FLOPs 估計**:O(N_points × K) MSAC 迭代主導,通常 K=50 次迭代
-**Latency 估計**:per frame ms 級
+**FLOPs 估計**:O(K·H·W·T) 抽回波 + O(N_points·msac_iters) 平面擬合
+**Latency 估計**:batch 後處理,per frame ms 級(無即時管線)
 
 ---
 
-### 5.5 B4 — PointNet-based DL Post-Processing
+### 5.5 B4 — mini U-Net DL Post-Processing
 
 **定位**:DL 後處理代表,跟 B3 同層級但用 learning-based
 
 **Category**:POST_PROCESSING
-**Input**:point_cloud (同 B3,來自 B1)
-**Output**:cleaned point_cloud → 投回 depth_map[H, W]
+**Input**:多重回波 **channel 網格** (top-3 echo × (depth, intensity) = 6ch;channel0 = B1 strongest depth)
+**Output**:residual → depth_map[H, W] = clip(B1_depth + residual × max_range_m)
 
-**架構**(輕量化 PointNet,Colab 可訓練):
+**架構**(**mini U-Net,grid CNN —— 非 PointNet**:資料是 128×128 line-scan 網格,
+CNN 用空間鄰域;PointNet 會丟掉空間結構。實作見 `training/models.py`):
 ```python
-class PointNetDenoiser(nn.Module):
-    def __init__(self):
-        # Shared MLP encoder
-        self.mlp1 = SharedMLP([4, 64, 128, 256])  # input: (x, y, z, intensity)
-        
-        # Decoder per-point
-        self.mlp2 = SharedMLP([256+256, 256, 64, 2])  # output: (is_valid, depth_residual)
-    
-    def forward(self, points):  # (B, N, 4)
-        feat = self.mlp1(points)               # (B, N, 256)
-        global_feat = feat.max(dim=1)[0]       # (B, 256)
-        global_expand = global_feat.unsqueeze(1).expand(-1, N, -1)  # (B, N, 256)
-        combined = torch.cat([feat, global_expand], dim=-1)         # (B, N, 512)
-        out = self.mlp2(combined)              # (B, N, 2)
-        return out  # is_valid logit + depth_residual
+class MiniUNet(nn.Module):                     # 3-level U-Net, base=24, ~0.5M params
+    # in_ch = 2*K 多重回波 channels (=6), out_ch = 1, residual=True
+    def forward(self, x):                      # x: (B, 6, 128, 128)
+        e1 = self.e1(x); e2 = self.e2(pool(e1)); b = self.bott(pool(e2))
+        d2 = self.d2(cat(up2(b), e2)); d1 = self.d1(cat(up1(d2), e1))
+        return torch.tanh(self.out(d1))        # residual: 對 B1 的深度修正量 [-1,1]
+        # 最終 depth = clip(B1_depth + tanh_out * max_range_m);背景修正量≈0
 ```
 
-**訓練資料生成**(`training/dataset.py`):
+**訓練資料生成**(`training/dataset.py` + `training/b4_data.py`):
 ```python
-# 對每個 simulator 場景:
-histogram, gt_depth, gt_metadata = simulator.run(scene_id)
-noisy_pc = unproject(B1_strongest_echo(histogram))
-gt_pc = unproject(gt_depth)
-train_pair = (noisy_pc, gt_pc, gt_metadata)
+# 每場景存 histogram + GT;多重回波 channels 由 histogram derive(不另存):
+X = histogram_to_input(histogram, cfg, K_ECHO)      # (6, H, W), X[0] = B1 depth
+target = (gt_depth - X[0] * max_range) / max_range  # residual target (背景≈0)
 ```
 
-**訓練設定**(Google Colab):
-- 訓練集 / 驗證集 / 測試集:5000 / 500 / 1500 scenes (測試集必須是 OURS 從沒看過的)
-- Loss: `L1(depth_residual) + BCE(is_valid)`
-- Optimizer: Adam, lr=1e-3
-- Epochs: 50-100
-- Batch size: 16
-- 預計 Colab T4 訓練時間: 3-5 小時
+**訓練設定**(Google Colab / 本機 CPU,詳見 STATUS §7 + 記憶 b4-training-decisions):
+- 訓練集 / 驗證集 / 測試集:**5000 / 1000 / 1000**(正式集 7000,已生成)
+- Loss: **glare-weighted masked L1**(病因=loss 失衡:只 ~1.3% 像素需修正→眩光像素加權 1+GLARE_W;sweep 預設 **GLARE_W=40**)
+- Optimizer: Adam, lr=1e-3;residual(tanh)輸出;batch 16
+- **裝機選保守 A 版 `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷;`tools/compare_b4_versions.py` 比對選定)
 
 **訓練資料生成腳本**:`python -m training.dataset --num_scenes 7000 --output data/`
 
-**FLOPs 估計**:O(N_points × hidden_dim²) 主導
-**Latency 估計**:GPU ~10-30 ms per frame
+**FLOPs 估計**:~0.6 GFLOP mini U-Net forward
+**Latency 估計**:batch 後處理(整幀 U-Net forward),GPU ~30 ms per frame
 
 ---
 
