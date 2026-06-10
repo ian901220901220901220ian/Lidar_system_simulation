@@ -55,10 +55,12 @@ def fig_forward_chain():
 
 def fig_positioning_axes():
     # accuracy (higher=better) vs latency (log, lower=better); bubble = background recall
+    # latency = pipeline-latency model (STATUS 2026-06-05): streaming pre-proc us,
+    # batch post-proc ms.  B1 0.88us, OURS 0.91us, B2 13us, B3 69ms, B4 30ms.
     pts = {
-        "B1":   (1.3e4, 0.30, 0, "#888"),
-        "B2":   (2.1e5, 0.33, 0, "#888"),
-        "OURS": (1.3e4, 0.80, 1, "#d62728"),
+        "B1":   (0.88, 0.30, 0, "#888"),
+        "B2":   (13.0, 0.33, 0, "#888"),
+        "OURS": (0.91, 0.80, 1, "#d62728"),
         "B3":   (6.9e4, 0.95, 1, "#2ca02c"),
         "B4":   (3.0e4, 0.70, 1, "#1f77b4"),
     }
@@ -68,9 +70,9 @@ def fig_positioning_axes():
                    edgecolor="k", zorder=3, marker="o" if recall else "s")
         ax.annotate(name, (lat, acc), fontsize=11, fontweight="bold",
                     ha="center", va="center", color="white", zorder=4)
-    # RW ghosts (qualitative placement)
-    for nm, (lat, acc) in {"RW1 pile-up": (8e3, 0.45), "RW2 DNN": (5e5, 0.85),
-                           "RW4 multi-echo": (3e5, 0.78), "RW5 post-proc": (2e5, 0.9)}.items():
+    # RW ghosts (qualitative placement, same pipeline-latency scale)
+    for nm, (lat, acc) in {"RW1 pile-up": (3.0, 0.45), "RW2 DNN": (1.2e5, 0.85),
+                           "RW4 multi-echo": (6e4, 0.78), "RW5 post-proc": (9e4, 0.9)}.items():
         ax.scatter(lat, acc, s=90, facecolor="none", edgecolor="gray", linestyle="--", zorder=2)
         ax.annotate(nm, (lat, acc), fontsize=7.5, color="gray", xytext=(0, 10),
                     textcoords="offset points", ha="center")
@@ -78,8 +80,10 @@ def fig_positioning_axes():
     ax.set_ylabel("Accuracy under glare  (higher is better)")
     ax.set_title("3-axis positioning (bubble = background recall)\n"
                  "OURS: ceiling-class accuracy at floor-class latency")
-    ax.axvspan(0, 2e4, color="#eaffea", alpha=0.5, zorder=0)
-    ax.text(1.3e4, 0.18, "real-time\non-sensor", ha="center", fontsize=8, color="#2ca02c")
+    ax.set_xlim(0.4, 3e5)
+    ax.axvspan(0.4, 1e2, color="#eaffea", alpha=0.5, zorder=0)   # us streaming region
+    ax.text(6.0, 0.16, "real-time\non-sensor (us)", ha="center", fontsize=8, color="#2ca02c")
+    ax.text(5e4, 0.16, "off-sensor\npost-proc (ms)", ha="center", fontsize=8, color="#888")
     ax.grid(alpha=0.3, which="both"); ax.set_ylim(0.1, 1.05)
     _save(fig, "stage1_positioning_axes.png")
 

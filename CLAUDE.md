@@ -335,9 +335,10 @@ target = (gt_depth - X[0] * max_range) / max_range  # residual target (背景≈
 
 **訓練設定**(Google Colab / 本機 CPU,詳見 STATUS §7 + 記憶 b4-training-decisions):
 - 訓練集 / 驗證集 / 測試集:**5000 / 1000 / 1000**(正式集 7000,已生成)
-- Loss: **glare-weighted masked L1**(病因=loss 失衡:只 ~1.3% 像素需修正→眩光像素加權 1+GLARE_W;sweep 預設 **GLARE_W=40**)
+- Loss: **純 masked L1**(`--glare_weight` 預設 0.0)。residual 設計本身已解決 loss 失衡(乾淨/背景 target≈0、只有眩光像素帶修正量),純 masked L1 即可用。
+- 加權版 `_weighted_masked_l1`(眩光像素加權 1+GLARE_W)為**備選**;雖一度 sweep 建議 GLARE_W=40,但**加權會在正常區 over-correct(亂抓乾淨像素)→ 否決**。
 - Optimizer: Adam, lr=1e-3;residual(tanh)輸出;batch 16
-- **裝機選保守 A 版 `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷;`tools/compare_b4_versions.py` 比對選定)
+- **裝機=純 masked L1 初版 `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷;`tools/compare_b4_versions.py` 比對選定,2026-06-08 使用者確認)
 
 **訓練資料生成腳本**:`python -m training.dataset --num_scenes 7000 --output data/`
 
