@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 config.py - Global parameters for the LiDAR glare-detection / multi-echo simulation.
 
@@ -78,7 +78,7 @@ SYSTEM_CONFIG = {
     'bloom_threshold_photons': 30.0,  # intensity-gated blooming: only pixels with peak signal > this (photons/pulse) bloom. Blooming = high-intensity lens imperfection, so weak echoes (clean bg ~7.5-10) must NOT spread spurious echoes. Set to 30 (~half the 25m HR signal-peak ~62 at specular_scale=0.3) so even far HR objects still bloom. 0 = legacy uniform blur. See tools/probe (signal-domain analysis)
 
     # --- Ambient ---
-    'ambient_kcps': 3000.0,      # ambient trigger rate (kcps), shared noise floor. Reverted 1640->3000 to match the spec's clean, defensible value (1640 was a fudge tuned for wall SNR=8). At pdp=0.01 this gives floor ~75 counts/bin and 28m wall SNR ~6 (still positive/usable). NOTE: treated as already-detected rate (not x PDP) - known model simplification.
+    'ambient_kcps': 4200.0,      # ambient trigger rate (kcps), shared noise floor. CALIBRATED so the 28m Lambertian wall has contrast SNR = signal/floor = 4 (floor ~99 counts/bin, wall peak signal ~390). Recalibrated 3000->4200 after the optics 1/pi fix + optics_constant retune (the criterion is SNR=4 at the 28m wall, per 2026-06-15). NOTE: treated as already-detected rate (not x PDP) - known model simplification.
 
     # --- Scene ---
     'background_z_m': 28.0,      # default background wall distance (m). Near max_range (30m) to use all 80 bins (15m only used half)
@@ -152,7 +152,7 @@ ALGORITHM_CONFIG = {
 #   geometric_term = peak_photons * beam_weight * (R_ref / R)^2   (LiDAR 1/R^2 falloff)
 OPTICS_CONFIG = {
     'specular_shininess': 50.0,   # legacy Phong exponent (now superseded by Cook-Torrance roughness)
-    'optics_constant': 0.01,      # overall optical calibration C_opt. Calibrated (6.2) with background 28m as the main Lambertian reference: 28m walk ~-3cm (Tontini 1-3cm), peak >> ambient -> reliable frame-wide; near HR heavily saturated -> strong glare (real 1/R^2 dynamic range). See tools/calibrate_optics.py
+    'optics_constant': 0.047,     # overall optical calibration C_opt. Calibrated (6.2) with background 28m as the main Lambertian reference: 28m walk ~+2.9cm (Tontini 1-3cm); pile-up walk grows toward near range (10m ~-12cm). Retuned 0.01->0.047 after the Lambertian 1/pi fix (which dimmed the diffuse wall ~pi x); this restores the wall signal level. See tools/calibrate_optics.py
     'specular_scale': 1.0,        # scales ONLY the specular (reflected) term; affects HR objects / blooming halo, NOT the diffuse background wall (rho_spec=0) -> wall SNR stays ~8 regardless. Raised 0.3->1.0 (= full Cook-Torrance specular, no artificial knockdown) so the near HR blooming-halo ghost is bright enough to clear the distance-adaptive cond_A near-zone threshold N>>3 (i_sat_shifts=[3,4,5]); near HR re-saturates, which is physically realistic for retroreflectors. Tuned via tools/sweep_specular_isat.py: 1.0 = best mean depth_rmse + near-best recall over the glare scenes, over-recovery=0 (higher degrades S2 rmse for negligible recall gain).
     'reference_distance_m': 1.0,  # reference distance R_ref (m) for the 1/R^2 term
     # --- Retroreflector channel (retro-BRDF; replaces "low-m specular as fake retro") ---
