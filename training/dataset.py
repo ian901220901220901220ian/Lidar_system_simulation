@@ -35,9 +35,10 @@ from config import SYSTEM_CONFIG, OPTICS_CONFIG, PROJECT_ROOT
 DEFAULT_OUT = os.path.join(PROJECT_ROOT, "data")
 _NOISE_SEED_OFFSET = 1_000_000
 
-# relative sampling weights per type (T0 deliberately rare; T4/T6 emphasized).
-DEFAULT_WEIGHTS = {"T0": 4, "T1": 12, "T2": 8, "T3": 10, "T4": 12, "T5": 8,
-                   "T6": 12, "T7": 10, "T8": 8, "T9": 8, "T10": 8}
+# Weights double as the per-type counts of the planned ~7700-scene full set (T7/T8/T9 boosted
+# for their new roll-angle dimension; T11 = glare-behind-a-weak-target, emphasized like T4).
+DEFAULT_WEIGHTS = {"T0": 250, "T1": 850, "T2": 480, "T3": 700, "T4": 850, "T5": 450,
+                   "T6": 720, "T7": 850, "T8": 450, "T9": 720, "T10": 480, "T11": 850}
 
 _GT_SAVE_FIELDS = ("true_distance", "object_id", "is_hr", "is_glare_affected",
                    "is_mixed_pixel", "layer_distances")

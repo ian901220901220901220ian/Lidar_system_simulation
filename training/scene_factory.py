@@ -19,7 +19,7 @@ Returns (scene, factors_dict) so the dataset manifest can record every sampled d
 """
 import numpy as np
 
-from simulator.scene import Scene, make_box, make_cylinder, make_disk
+from simulator.scene import Scene, make_box, make_cylinder, make_disk, make_plane
 from simulator.scenes import HR_SIGN, MEDIUM, _background, _size_for_px, _fov_half_width_m
 
 # scene-type registry: id -> (folder name, one-line purpose). T0 is kept rare (see weights).
@@ -31,10 +31,11 @@ SCENE_TYPES = {
     "T4":  ("T04_hr_front_normal", "HR front + normal back, overlap - glare HIDES a weak target *"),
     "T5":  ("T05_2normal_overlap", "two normal, overlap - pure range res (no-glare control)"),
     "T6":  ("T06_multi",           "2-4 mixed objects - cluttered scene (S3)"),
-    "T7":  ("T07_2hr_lateral",     "two HR at lateral gap d - lateral res + glare (S5)"),
-    "T8":  ("T08_2normal_lateral", "two normal at lateral gap d - lateral res (no-glare control)"),
-    "T9":  ("T09_hr_normal_lateral","HR + normal at lateral gap d - mixed lateral res"),
+    "T7":  ("T07_2hr_lateral",     "two HR stripes at lateral gap d, in-plane roll - lateral res + glare (S5)"),
+    "T8":  ("T08_2normal_lateral", "two normal stripes at lateral gap d, in-plane roll - lateral res (control)"),
+    "T9":  ("T09_hr_normal_lateral","HR + normal stripes at lateral gap d, in-plane roll - mixed lateral res"),
     "T10": ("T10_open_road",       "no near wall (bg >30m) + objects - generalization *"),
+    "T11": ("T11_normal_front_hr_back", "normal front + HR back, overlap - glare BEHIND a weak target (T4 reverse) *"),
 }
 
 # sampling pools
@@ -140,26 +141,39 @@ def _overlap_pair(rng, config, front_hr, back_hr):
                 "front_hr": front_hr, "back_hr": back_hr}
 
 
+_LATERAL_ROLL_DEG = [0.0, 30.0, 45.0, 60.0, 90.0]   # in-plane rotations sampled for T7/T8/T9
+
+
 def _lateral_pair(rng, config, hr_a, hr_b):
-    """Two thin vertical STRIPES at the SAME depth (S5-style), edge-to-edge lateral gap g
-    (cm) from the resolution ladder (incl. sub-pixel = the resolution limit). Stripes are
-    narrow (3-8 px) and tall (30-70 px); the gap between them is the lateral-resolution test.
-    Invariant enforced: two stripes + an intended background gap between."""
+    """Two thin STRIPES at the SAME depth (S5-style), edge-to-edge lateral gap g (cm) from the
+    resolution ladder (incl. sub-pixel = the resolution limit). Stripes are narrow (3-8 px) and
+    long (30-70 px). The WHOLE two-stripe pattern is rolled in-plane by a sampled angle (0/30/45/
+    60/90 deg): the gap rotates with it, so the gap projects differently onto the horizontal scan
+    axis -> angle-dependent lateral resolution (blooming is x-only). Built from PLANEs so roll
+    applies. Invariant: two stripes + an intended background gap between them."""
     depth = float(rng.uniform(3.5, 15.0))
     w_px = float(rng.uniform(3, 8))                           # thin stripe width
-    h_px = float(rng.uniform(30, 70))                         # tall stripe
+    h_px = float(rng.uniform(30, 70))                         # long stripe
     w_m = _size_for_px(config, w_px, depth)
+    h_m = _size_for_px(config, h_px, depth)
     g_cm = float(rng.choice([50, 30, 20, 15, 10, 8, 6, 4, 2, 1]))
     g_m = g_cm / 100.0
     cx = w_m / 2 + g_m / 2                                    # |center| so edge-to-edge gap = g
     lim = _fov_half_width_m(config, depth) * 0.9
     if cx + w_m / 2 > lim:
         cx = max(w_m / 2 + g_m / 2, lim - w_m / 2)
+    roll = float(rng.choice(_LATERAL_ROLL_DEG))              # in-plane rotation of the whole pattern
+    r = np.deg2rad(roll); cs, sn = np.cos(r), np.sin(r)
+    mat_a = dict(_HR if hr_a else _NORMAL)
+    mat_b = dict(_HR if hr_b else _NORMAL)
     sc = Scene(name="lateral", background=_background(config))
-    sc.add(_obj(1, -cx, depth, w_px, h_px, hr_a, "left", config, rng, allow_cyl=False, shape="box"))
-    sc.add(_obj(2, +cx, depth, w_px, h_px, hr_b, "right", config, rng, allow_cyl=False, shape="box"))
+    # rotate each stripe CENTER about the optical axis AND roll the stripe itself (rigid pattern)
+    sc.add(make_plane(1, center=[-cx * cs, -cx * sn, depth], width_x=w_m, height_y=h_m,
+                      name="left", roll_deg=roll, **mat_a))
+    sc.add(make_plane(2, center=[+cx * cs, +cx * sn, depth], width_x=w_m, height_y=h_m,
+                      name="right", roll_deg=roll, **mat_b))
     return sc, {"depth": round(depth, 2), "stripe_w_px": round(w_px, 1), "stripe_h_px": round(h_px, 1),
-                "gap_cm": g_cm, "gap_px": round(_proj_px(config, g_m, depth), 1),
+                "gap_cm": g_cm, "gap_px": round(_proj_px(config, g_m, depth), 1), "roll_deg": roll,
                 "hr_left": hr_a, "hr_right": hr_b}
 
 
@@ -215,6 +229,7 @@ _BUILDERS = {
     "T8":  lambda r, c: _lateral_pair(r, c, hr_a=False, hr_b=False),
     "T9":  lambda r, c: _lateral_pair(r, c, hr_a=True, hr_b=False),
     "T10": lambda r, c: _t10_open(r, c),
+    "T11": lambda r, c: _overlap_pair(r, c, front_hr=False, back_hr=True),
 }
 
 

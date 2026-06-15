@@ -1,6 +1,7 @@
 # 輸出與快取(不需版控)
 results/
 data/
+data_preview/
 __pycache__/
 *.pyc
 *.pyo
