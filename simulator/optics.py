@@ -147,7 +147,9 @@ def compute_received_photons(rc: RaycastResult, scene: Scene, config,
     # cutoff is inclusive with a tiny epsilon so an exactly-at-beta_max entrance angle still returns
     f_ent = np.where(beta_deg <= optics_config.get('retro_beta_max_deg', 40.0) + 1e-6, cos_th, 0.0)  # cos beta, cutoff
     retro_term = retro * f_obs * f_ent
-    retro_recv = retro_term * geometric_term
+    # retro_scale: global de-rating that approximates the slight non-coaxiality of the real system
+    # (we keep the fast coaxial f_obs=1 and fold the observation-angle loss into this constant).
+    retro_recv = retro_term * geometric_term * optics_config.get('retro_scale', 1.0)
 
     received = diffuse_recv + specular_recv + retro_recv
 

@@ -60,7 +60,7 @@ H/W 128, T 80, bin 2.5ns(0.375m/bin), max_range 30m, FOV 10°, bg 28m。
 **beam_uniform=True**(雷射均勻,取代高斯)。**pdp 0.01**, fill 0.3, dead 20ns。**ambient 3000**(floor~75/bin、28m SNR~6)。
 psf_sigma_x 1.5(energy-shell), **bloom_threshold 30**(現只當寬度分層,gate 改 HR 材質,見 §5)。
 **veiling**: ❌ 已移除(2026-06-15)。
-OPTICS: optics_constant 0.01(**⚠️ 待 ×~π 重校**,1/π 修正後背景牆過暗), **specular_scale 1.0**。**retro channel**: retro_alpha0 0.3° / beta_max 40° / baseline 0(coaxial)。反光標誌 F0≈0.04 + rho_retro≈8(**待校到參考距離飽和**)。
+OPTICS: optics_constant 0.01(**⚠️ 待 ×~π 重校**,1/π 修正後背景牆過暗), **specular_scale 1.0**。**retro channel**: retro_alpha0 0.3° / beta_max 40° / baseline 0(coaxial)。反光標誌 F0≈0.04 + rho_retro≈8(**待校到參考距離飽和**)。**retro_scale 0.11**(全域 retro de-rating:系統略非同軸,保留同軸近似 f_obs=1 而用常數吸收觀測角損失;把 face-on HR 的 retro 佔比從 ~93% 降到 ~60%。2026-06-15 使用者要求)。
 OURS: **K_sig 2.5**, **i_sat_shifts [3,4,5]**, **zone 4/20**, cm_size 5, delta_T 2, noise_floor=ambient count(75)。
 B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters 100, K=4。
 

@@ -165,6 +165,12 @@ OPTICS_CONFIG = {
                                   #   transceiver baseline opens the angle alpha between illum & view. f_obs=exp(-(alpha/alpha0)^2).
     'retro_beta_max_deg': 40.0,   # entrance-angle (beta) cutoff (deg): retro sheeting keeps returning up to ~this tilt, then drops.
     'retro_baseline_m': 0.0,      # transmit/receive baseline (m). Coaxial => 0 => alpha=0 => f_obs=1.
+    'retro_scale': 0.11,          # global retro de-rating. Our system is slightly NON-coaxial, but we
+                                  #   keep the fast coaxial approximation (baseline=0 -> f_obs=1) and fold the
+                                  #   real observation-angle loss into this constant instead. 0.11 brings the
+                                  #   face-on HR retro share from ~93% down to ~60% of the returned photons
+                                  #   (diffuse+specular+retro). Scales ONLY retro; does not affect the fraction's
+                                  #   dependence on optics_constant (which cancels in the ratio).
 }
 
 
