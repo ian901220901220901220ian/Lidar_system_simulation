@@ -125,7 +125,9 @@ def iter_split(data_dir, split="test"):
 # --------------------------------------------------------------------------- #
 # Visualization: per-type montages (GT depth + top-down schematic)
 # --------------------------------------------------------------------------- #
-def _render_all_montages(out_dir, manifest, config, max_per_type=12):
+def _render_all_montages(out_dir, manifest, config, max_per_type=6):
+    """Per type, one montage PNG of the FIRST max_per_type scenes (GT depth), saved in the
+    type's subfolder."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -138,36 +140,22 @@ def _render_all_montages(out_dir, manifest, config, max_per_type=12):
     for stype, ents in by_type.items():
         folder = SCENE_TYPES[stype][0]
         ents = ents[:max_per_type]
-        # ---- GT depth montage ----
-        ncol = min(4, len(ents)); nrow = int(np.ceil(len(ents) / ncol))
+        ncol = min(3, len(ents)); nrow = int(np.ceil(len(ents) / ncol))
         fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 3.0 * nrow), squeeze=False)
         for ax in axes.ravel():
             ax.axis("off")
         for ax, e in zip(axes.ravel(), ents):
             d = dict(np.load(os.path.join(out_dir, e["path"])))
-            im = ax.imshow(d["true_distance"], cmap="turbo", vmin=3, vmax=30)
+            ax.imshow(d["true_distance"], cmap="turbo", vmin=3, vmax=30)
             ax.set_title(os.path.basename(e["path"]).replace("scene_", "").replace(".npz", ""),
                          fontsize=8)
             ax.axis("on"); ax.set_xticks([]); ax.set_yticks([])
-        fig.suptitle(f"{stype} {folder} - GT depth (m)  | {SCENE_TYPES[stype][1]}", fontsize=11)
+        fig.suptitle(f"{stype} {folder} - first {len(ents)} scenes, GT depth (m)\n{SCENE_TYPES[stype][1]}",
+                     fontsize=11)
         fig.tight_layout()
         fig.savefig(os.path.join(out_dir, folder, "_montage_gtdepth.png"), dpi=100, bbox_inches="tight")
         plt.close(fig)
-
-        # ---- top-down schematic montage (X-Z), from manifest factors + a quick GT read ----
-        fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 3.0 * nrow), squeeze=False)
-        for ax in axes.ravel():
-            ax.axis("off")
-        for ax, e in zip(axes.ravel(), ents):
-            d = dict(np.load(os.path.join(out_dir, e["path"])))
-            _topdown_from_gt(ax, d, config)
-            ax.set_title(os.path.basename(e["path"]).replace("scene_", "").replace(".npz", ""),
-                         fontsize=8)
-        fig.suptitle(f"{stype} {folder} - top-down (X-Z): red=HR  blue=normal  gray=wall", fontsize=11)
-        fig.tight_layout()
-        fig.savefig(os.path.join(out_dir, folder, "_montage_topdown.png"), dpi=100, bbox_inches="tight")
-        plt.close(fig)
-    print(f"  wrote per-type montages (_montage_gtdepth.png / _montage_topdown.png) in each folder")
+    print(f"  wrote per-type montage (_montage_gtdepth.png, first {max_per_type}) in each folder")
 
 
 def _topdown_from_gt(ax, d, config):
