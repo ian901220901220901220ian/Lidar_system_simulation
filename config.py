@@ -76,20 +76,6 @@ SYSTEM_CONFIG = {
     'psf_sigma_x_px': 1.5,       # horizontal blooming PSF sigma (pixels); line-scan spreads mainly in x
     'psf_sigma_y_px': 0.0,       # vertical (rows are independent in line-scan, hence 0)
     'bloom_threshold_photons': 30.0,  # intensity-gated blooming: only pixels with peak signal > this (photons/pulse) bloom. Blooming = high-intensity lens imperfection, so weak echoes (clean bg ~7.5-10) must NOT spread spurious echoes. Set to 30 (~half the 25m HR signal-peak ~62 at specular_scale=0.3) so even far HR objects still bloom. 0 = legacy uniform blur. See tools/probe (signal-domain analysis)
-    # Veiling layer (Xie 2025, Applied Sciences, 2.2.1): a WIDE, FAINT near-ToF haze that
-    # the brightest sources cast onto edge/background neighbors (target+background edge
-    # mixing). Distinct from blooming (a narrower, brighter geometric halo): veiling is
-    # much wider and much dimmer, and lands at the bright SOURCE's near ToF -> a low-
-    # intensity spurious near echo on background pixels around an HR object. Modeled in the
-    # forward model (histogram), so ALL algorithms see it (fair). OURS rejects it implicitly
-    # via cond_B (2nd peak must exceed K_sig*noise); B3 rejects it explicitly via its
-    # intensity threshold; B1/B2 have no defense. 0 disables the layer.
-    'veil_fraction': 0.02,       # fraction of the bright source's energy cast as veil (1-3% typical -> faint)
-    'veil_sigma_x_px': 4.0,      # veil weight-falloff sigma (px) WITHIN the veil band (see veil_inner_guard_px / veil_band_px). Shapes how the veil amplitude decays across the thin band; it no longer sets the band WIDTH (the guard/band params do).
-    'veil_inner_guard_px': 5,    # veil starts this many px OUTSIDE the bright-source BOUNDARY: the inner 5 px (HR-adjacent blooming halo) stay veil-free -> only 2 echoes there (background + near bloom-ghost) -> OURS recovers the 28m background normally (recall preserved). With band=4 the ring is at edge+6..+9, so its innermost px overlaps the outermost blooming (1 inside) and the other 3 px sit beyond it (3 outside).
-    'veil_band_px': 4,           # veil band WIDTH (px): veil lands at lateral offset dx in [guard, guard+band) = [6,10). 4 px wide, positioned "1 inside + 3 outside" the blooming edge: the innermost px overlaps the outermost blooming -> 3 echoes (bg+bloom+veil, the hard case); the outer 3 px sit beyond blooming -> 2 echoes (bg+veil). So ~3/4 = 75% of veil pixels are cleanly removable by B3 (geometric), which is OURS's deliberate blind spot.
-    'veil_delay_per_px': 1.6,    # veil forward DELAY per pixel of lateral offset from the bright source (bins/px). Veiling stray light that reaches a FARTHER pixel took a LONGER detour -> LATER arrival -> FARTHER apparent range. Coupling delay to lateral distance makes the veil a sloping CURTAIN of ghost points whose depth varies from the object depth (at its edge) toward the background (far out) - true range-anomalous GHOST points (UDF 2.2), NOT a clean plane at the object depth. Distinct from blooming (same-depth halo). 0 = no temporal scatter (veil collapses onto the object depth).
-    'veil_jitter_bins': 6.0,     # per-pixel RANDOM extra forward delay (half-normal sigma, bins). Multi-path detours have random extra length, so each pixel's ghost lands at its own random extra delay -> the curtain becomes a SCATTERED ghost cloud reaching toward the background, not a smooth deterministic ramp. Forward-only (light only delayed). 0 = no jitter (smooth curtain).
 
     # --- Ambient ---
     'ambient_kcps': 3000.0,      # ambient trigger rate (kcps), shared noise floor. Reverted 1640->3000 to match the spec's clean, defensible value (1640 was a fudge tuned for wall SNR=8). At pdp=0.01 this gives floor ~75 counts/bin and 28m wall SNR ~6 (still positive/usable). NOTE: treated as already-detected rate (not x PDP) - known model simplification.

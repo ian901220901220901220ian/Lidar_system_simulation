@@ -32,7 +32,7 @@ def main():
     res = sim.run(s2_single_hr(c), with_ground_truth=True)
     gt = res.ground_truth
     halo = gt.is_glare_affected & (gt.object_id == 0) & (~gt.is_mixed_pixel)
-    clean = (gt.object_id == 0) & (~gt.is_glare_affected) & (~gt.is_veil_affected)
+    clean = (gt.object_id == 0) & (~gt.is_glare_affected)
     obj_depth = float(np.nanmin(gt.true_distance))
 
     ALGORITHM_CONFIG['ours']['i_sat_shifts'] = [3, 4, 5]      # fixed (phase 1)

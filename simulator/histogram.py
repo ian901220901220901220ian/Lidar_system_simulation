@@ -62,9 +62,9 @@ class Simulator:
 
         rc = raycast_scene(scene, self.config, self.intr, debug=debug)
         received = compute_received_photons(rc, scene, self.config, self.optics_config, debug=debug)
-        # HR pixel mask: blooming/veiling are gated to HR objects ONLY (a bright normal-rho
-        # near object must not bloom). Same HR gate the GT masks use -> rendered halos and
-        # is_glare_affected/is_veil_affected stay consistent.
+        # HR pixel mask: blooming is gated to HR objects ONLY (a bright normal-rho near
+        # object must not bloom). Same HR gate the GT masks use -> rendered halos and
+        # is_glare_affected stay consistent.
         hr_mask = hr_pixel_mask(scene, rc)
         hist, expected = simulate_histogram(rc, received, self.config, rng=rng,
                                             debug=debug, return_clean=True, hr_mask=hr_mask)

@@ -156,17 +156,16 @@ def fig_twin_gt_vs_measured(sd, b1):
 def fig_blooming_veiling(sd, b1):
     gt = sd.ground_truth
     glare = np.asarray(getattr(gt, "is_glare_affected", np.zeros_like(b1.depth_map, bool)))
-    veil = np.asarray(getattr(gt, "is_veil_affected", np.zeros_like(b1.depth_map, bool)))
     layers = np.zeros(glare.shape, float)
-    layers[glare] = 1.0; layers[veil] = 2.0
+    layers[glare] = 1.0
     fig, ax = plt.subplots(1, 2, figsize=(11, 4.4))
-    im0 = ax[0].imshow(layers, cmap="viridis", vmin=0, vmax=2)
-    ax[0].set_title("Forward-model glare layers\n0=clean  1=blooming halo  2=veiling ring")
-    ax[0].axis("off"); fig.colorbar(im0, ax=ax[0], fraction=0.046, ticks=[0, 1, 2])
+    im0 = ax[0].imshow(layers, cmap="viridis", vmin=0, vmax=1)
+    ax[0].set_title("Forward-model glare layer\n0=clean  1=blooming halo")
+    ax[0].axis("off"); fig.colorbar(im0, ax=ax[0], fraction=0.046, ticks=[0, 1])
     im1 = ax[1].imshow(b1.depth_map, cmap="turbo", vmin=3, vmax=30)
-    ax[1].set_title("Measured depth: halo + range-anomalous veil ghosts"); ax[1].axis("off")
+    ax[1].set_title("Measured depth: HR blooming halo (same-depth)"); ax[1].axis("off")
     fig.colorbar(im1, ax=ax[1], fraction=0.046)
-    fig.suptitle("Stage 1 - Blooming & veiling injected in the forward model (all algos see it)",
+    fig.suptitle("Stage 1 - Blooming injected in the forward model (all algos see it)",
                  fontsize=12, y=1.04)
     fig.tight_layout()
     _save(fig, "stage1_blooming_veiling.png")

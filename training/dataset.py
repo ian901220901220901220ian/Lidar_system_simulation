@@ -15,7 +15,7 @@ Per-scene .npz (the histogram is the SUPERSET - B1/B2/OURS need it; B3/B4 derive
 multi-echo point cloud from it via base.extract_top_k_echoes, so the point cloud is NOT
 stored):
     histogram, true_distance, object_id, is_hr, is_glare_affected,
-    is_veil_affected, is_mixed_pixel, layer_distances
+    is_mixed_pixel, layer_distances
 
 Usage:
     python -m training.dataset --num_scenes 100 --viz
@@ -40,7 +40,7 @@ DEFAULT_WEIGHTS = {"T0": 4, "T1": 12, "T2": 8, "T3": 10, "T4": 12, "T5": 8,
                    "T6": 12, "T7": 10, "T8": 8, "T9": 8, "T10": 8}
 
 _GT_SAVE_FIELDS = ("true_distance", "object_id", "is_hr", "is_glare_affected",
-                   "is_veil_affected", "is_mixed_pixel", "layer_distances")
+                   "is_mixed_pixel", "layer_distances")
 
 
 def _counts_for_total(total, weights=DEFAULT_WEIGHTS):

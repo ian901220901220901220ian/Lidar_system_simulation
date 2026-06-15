@@ -26,7 +26,7 @@ multiplied by PDP); only the signal is multiplied by PDP*FF.
 """
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, binary_dilation
+from scipy.ndimage import gaussian_filter
 
 from .geometry import RaycastResult
 
@@ -74,8 +74,8 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
         rng       : np.random.RandomState; if None, built from config seed
         debug     : print checkpoint stats
         return_clean : also return the noiseless expected histogram (GT/analysis)
-        hr_mask   : (H,W) bool, HR-object pixels. Blooming/veiling are gated to these ONLY
-                    (a bright but normal-reflectivity near object must NOT bloom/veil). If
+        hr_mask   : (H,W) bool, HR-object pixels. Blooming is gated to these ONLY
+                    (a bright but normal-reflectivity near object must NOT bloom). If
                     None, fall back to intensity-only gating (peak > bloom_thr).
     Returns:
         histogram : (H,W,T) int32
@@ -121,74 +121,6 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
             band = np.where(shell_idx == i + 1, signal, 0.0)
             spread += (gaussian_filter(band, sigma=(sy, sx * sm, 0.0),
                                        mode='constant', cval=0.0) - band)
-        # --- veiling layer (Xie 2025, 2.2.1): the brightest sources cast a WIDE, FAINT
-        #     stray-light haze onto background neighbors, arriving DELAYED (multi-path) so it
-        #     forms a sloping CURTAIN of range-anomalous GHOST points whose depth varies from
-        #     the object toward the background - NOT a clean near-plane, and distinct from
-        #     blooming (narrower, brighter, same-depth halo). ---
-        veil_frac = config.get('veil_fraction', 0.0)
-        veil_sx = config.get('veil_sigma_x_px', 0.0)
-        veil_dpp = config.get('veil_delay_per_px', 0.0)
-        veil_jit = config.get('veil_jitter_bins', 0.0)
-        veil_guard = int(config.get('veil_inner_guard_px', 0))
-        veil_band = int(config.get('veil_band_px', 0))
-        if veil_frac > 0 and veil_band > 0:
-            bright = np.where(hr_src, signal, 0.0)                 # HR objects veil (any range/brightness)
-            # Veiling sits in a THIN RING at the OUTER edge of the blooming halo, at a FIXED
-            # lateral distance [guard, guard+band) from the bright-region BOUNDARY (not from
-            # every bright column - the object is wide, so a per-column spread would fill the
-            # whole halo). Built morphologically: dilate the bright mask in x only (line-scan,
-            # rows independent) by guard and by guard+band; the ring = the difference.
-            #   - HR body + blooming CORE (inside `inner`) stay veil-free -> 2 echoes -> OURS
-            #     recovers the 28m background normally (recall preserved).
-            #   - the ring overlaps the OUTER blooming, so a ring pixel sees THREE echoes
-            #     (background + bloom-ghost + veil-ghost) -> top-2 OURS can't resolve all three,
-            #     but B3 (geometric outlier removal) can. The veil-ghost is range-anomalous:
-            #     delayed ~veil_dpp*guard bins + per-pixel jitter (multi-path scatter).
-            bm = hr_src[..., 0]                                    # (H,W) HR objects are veil sources
-            hstruct = np.array([[0, 0, 0], [1, 1, 1], [0, 0, 0]], dtype=bool)  # x-only dilation
-            inner = binary_dilation(bm, hstruct, iterations=veil_guard)
-            outer = binary_dilation(bm, hstruct, iterations=veil_guard + veil_band)
-            ring = outer & ~inner                                  # thin outer-edge band
-            # Veiling is stray light landing on the BACKGROUND. If the ring overlaps another
-            # object (e.g. a normal pillar next to the HR source), that object has its own
-            # strong return - we must NOT paint a veil ghost on top of it (it would fabricate a
-            # spurious 2nd echo and make OURS false-trigger glare on a real object). So restrict
-            # the ring to background pixels (no strong foreground return of their own).
-            ring = ring & (peak[..., 0] < bloom_thr)
-            # Deposit the source echo OUTWARD by shifting `bright` by each band offset (full
-            # amplitude - NOT a normalized blur, which would dilute the ghost below the
-            # background). Each offset also carries a forward delay (multi-path detour ->
-            # range-anomalous). Interior-column contributions land inside the halo and are
-            # removed by the ring mask, so only the thin outer band survives regardless of how
-            # WIDE the object is.
-            veil = np.zeros_like(signal)
-            for adx in range(veil_guard, veil_guard + veil_band):
-                w = np.exp(-0.5 * (adx / veil_sx) ** 2)            # gentle falloff across the band
-                dt = int(round(veil_dpp * adx))                    # farther out -> later -> deeper
-                for dx in (adx, -adx):                             # both flanks (each bg side veiled outward)
-                    sh = np.zeros_like(bright)
-                    if dx > 0:
-                        sh[:, dx:, :] = bright[:, :-dx, :]
-                    else:
-                        sh[:, :dx, :] = bright[:, -dx:, :]
-                    if 0 < dt < T:
-                        sh2 = np.zeros_like(sh)
-                        sh2[..., dt:] = sh[..., :-dt]
-                        sh = sh2
-                    veil += w * sh
-            veil = veil * ring[..., None]                          # keep only the thin outer band
-            # PER-PIXEL JITTER: multi-path detours have random extra length, so each pixel's
-            # ghost lands at its own random extra delay -> the curtain becomes a SCATTERED ghost
-            # cloud spanning toward the background, not a smooth deterministic ramp. Forward-only
-            # (half-normal, light is only delayed). Uses the seeded rng for reproducibility.
-            if veil_jit > 0 and rng is not None:
-                Hs, Ws = signal.shape[:2]
-                jdelay = np.abs(rng.normal(0.0, veil_jit, size=(Hs, Ws))).round().astype(np.int64)
-                tidx = np.arange(T)[None, None, :] - jdelay[:, :, None]   # shift each pixel forward
-                veil = np.where(tidx >= 0,
-                                np.take_along_axis(veil, np.clip(tidx, 0, T - 1), axis=-1), 0.0)
-            spread = spread + veil_frac * veil
         signal = signal + spread
     elif sx > 0 or sy > 0:
         # legacy uniform blur (blooms everything, including weak background)
