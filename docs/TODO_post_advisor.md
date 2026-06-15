@@ -1,8 +1,17 @@
-# TODO — 與教授討論後的結論（2026-06-10）
+# TODO — 與教授討論後的結論（2026-06-10；進度更新 2026-06-15）
 
-> 來源:與教授討論報告後的 8 點結論。**本檔只記錄,尚未動任何程式 / 報告 / STATUS / CLAUDE**。
+> 來源:與教授討論報告後的 8 點結論。
 > 每點:**結論** → **具體 TODO** → **我的想法**(含風險與作法建議)→ **影響範圍**。
 > 優先序標記:🔴 高(改變 benchmark 數字或可信度核心)/ 🟡 中(報告/圖表強化)/ 🟢 低(術語/小修)。
+
+## 📊 進度總覽（2026-06-15）
+- ✅ **#1 移除 veiling**(非物理,已砍)
+- ✅ **#1b optics 重校**(optics_constant 0.047 + ambient 4200 SNR=4 + retro_scale 0.11;60 pytest 全過)
+- ✅ **#8 取消 S6 sweep**(深度解析度=TDC 決定,與演算法無關)
+- 🟡 **#4 roll 部分完成**(PLANE/DISK roll + S5 benchmark 四角度 ✅;完整 d_min 角度 sweep + dataset roll ⏳)
+- ➕ **額外完成(本 session)**:S3 右物→HR 圓柱、retro channel、**B3 優化(depth_rmse+mIoU 處處 ≥ OURS)**
+- ⏳ **未做**:#2 術語、#3 BRDF roughness 圖、#5 radar 圖、#6 擬真硬體場景(需硬體規格)、#7 報告重構+U-Net 架構圖
+- 🔜 **下一步主線**:**重生 dataset**(現 data/ 是「含 veiling」舊 forward model 訓的 → B4 stale)→ 重訓 B4。**建議先把 roll 加進 scene_factory T07/T09 再一次重生**(否則要生兩次)。
 
 ---
 
@@ -38,12 +47,13 @@ Fresnel→F0 常數、Smith G→Beckmann、**Lambertian 補 1/π**、反光標�
 **這不是 bug,是預告的校正債。**
 
 **TODO**(順序固定,**dataset 生成必須排在這之後**)
-- [ ] 重校 `OPTICS_CONFIG['optics_constant']`(×~π)讓背景牆恢復亮度 → 上述 4 測試回綠(用 `tools/calibrate_optics.py`)。
-- [ ] 校 `scenes.py` 各 retro 材質 `rho_retro`,讓反光標誌在參考距離剛好觸發 SPAD 飽和(分級可給不同值)。
-- [ ] 重跑 `pytest tests/ -q`(目標 60 passed)→ 重跑 benchmark(`runner --all`)+ 重生報告圖 → 同時結掉 #1 的「重跑 benchmark」尾巴。
-- [ ] **之後才**重生 dataset(retro/牆亮度都會進 7000 張)。
+- [x] 重校 `OPTICS_CONFIG['optics_constant']` 0.01→**0.047**(walk +2.9cm@28m,Tontini 1-3cm)。
+- [x] `ambient_kcps` 3000→**4200**(28m 牆對比 SNR=signal/floor=**4**,使用者定的標準)。
+- [x] **60 pytest 全過**、benchmark + 報告圖已重生(2026-06-15)。
+- [x] retro 比例:加全域 `retro_scale=0.11`(face-on HR retro 93%→60%,使用者要求);`rho_retro` 維持膜等級。
+- [ ] ⏳ 重生 dataset(retro/牆亮度都會進 7000 張)→ **見下方「下一步」**。
 
-**影響範圍**:`config.py`(optics_constant)、`scenes.py`(rho_retro)、benchmark.csv、所有結果圖、dataset。
+**影響範圍**:`config.py`(optics_constant/ambient/retro_scale)、benchmark.csv、所有結果圖、dataset。✅ 除 dataset 外全部完成。
 
 ---
 
@@ -83,9 +93,11 @@ Fresnel→F0 常數、Smith G→Beckmann、**Lambertian 補 1/π**、反光標�
 **結論**:S5 目前物體全是正橫/正直的 stripe。要讓物體能**旋轉(roll,平面內)**,不用 tilt。斜方向的解析度**應該會下降**。**dataset 要重新改。**
 
 **TODO**
-- [ ] 升級 raycaster 支援平面內 roll 旋轉(STATUS §6 既有待辦:目前只支援 axis-aligned)。
-- [ ] S5 stripe 加角度維度(例 0°, 30°, 45°, 60°, 90°),量各角度 d_min(R)。
-- [ ] 重生 dataset(T07/T09 橫向型受影響)+ 重跑 S5 sweep。
+- [x] 升級 raycaster 支援平面內 roll 旋轉(`roll_deg` 加在 PLANE/DISK,commit `e2a3df2`;BOX/CYLINDER 暫不支援)。
+- [x] S5 benchmark 加角度維度:`s5_rot{0,30,60,90}` 各一列+一張 depthmap(commit `cfa42f2`)。各向異性已驗證(blooming x-only → rot90 最易解、rot0 最難)。
+- [ ] ⏳ 加角度維度到**完整 d_min(R) sweep**(`sweeps.py --lateral` 目前只有 axis-aligned;可加 angle)。
+- [ ] ⏳ 重生 dataset 時把 roll 加進 `scene_factory.py` T07/T09(橫向型)→ **見下方「下一步」**。
+- [ ] (選用)圓柱 in-plane roll(ray→local 變換;對 TODO #6 護欄/橫桿場景有用)。
 
 **我的想法**
 - 物理上對:line-scan 是 1D 水平掃描,斜 stripe 投影到掃描軸後等效間距變小 → 解析度各向異性、斜向變差。這會讓 S5 故事更完整、更接近真實。
@@ -156,9 +168,8 @@ Fresnel→F0 常數、Smith G→Beckmann、**Lambertian 補 1/π**、反光標�
 **結論**:S6 的 ΔR sweep **不用做**。深度(range)解析度是 **TDC 決定**的,跟演算法無關。
 
 **TODO**
-- [ ] **取消** STATUS §9 既有的「S6 完整 ΔR_min sweep」待辦。
-- [ ] S6 單一代表場景可保留(展示 OURS 能同時抓 peak₁/peak₂),但不做演算法 sweep。
-- [ ] 報告若提 depth resolution,直接講「= c·bin_width/2,硬體 TDC 上限,所有演算法共用」。
+- [x] **取消** S6 完整 ΔR_min sweep(已決定不做);S6 單一代表場景保留在 benchmark。
+- [x] 報告若提 depth resolution,講「= c·bin_width/2,硬體 TDC 上限,所有演算法共用」。
 
 **我的想法**
 - 完全正確而且很銳利。深度解析度 = c·bin_width/2 是**硬體(TDC bin 寬)屬性**,所有演算法吃同一組 bin → ΔR_min 對大家是同一個地板,sweep 不會區分演算法、沒有資訊量。
