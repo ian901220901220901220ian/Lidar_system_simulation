@@ -4,7 +4,8 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-06-15** — **(A) 移除 veiling 層**(TODO #1,commit `ecd4acd`):veiling 是手動注入、無法從 trigger-probability+optics 第一性原理導出 → 連同 `is_veil_affected` GT、`config.py` veil_* keys、`tools/show_veil.py`/`compare_veil_beam.py` 全移除;新增 `tools/verify_veiling_removed.py`。pile-up+blooming(可導出)保留。**(B) 反射模型物理正確化 + 新 retro channel**(commit `3461ee3`):monostatic Fresnel→F0、Smith G→Beckmann、**Lambertian 補 1/π**、反光標誌改獨立 `rho_retro` 增益(F0≈0.04)取代「低 m 鏡面假 retro」;`reflectivity_lookup()`→4-tuple、`is_hr` 保留 retro;新增 `validate_optics()`(全斷言 PASS,含頭號斷言 θ=10° retro 仍 glare/specular 已死)。**⚠️ 校正債(阻塞 dataset/benchmark 重生)**:1/π 讓純漫射背景牆暗 ~π 倍、`optics_constant` 暫未動 → **4 物理測試 fail**(S1 flat B1/B2、SPAD walk;60→56 passed)。**下一步必須先重校 `optics_constant`(×~π)+ `rho_retro`,再重跑測試/benchmark,最後才生 dataset**(見 `docs/TODO_post_advisor.md` §1b)。
+> 最後更新:**2026-06-15(下午)** — **S3 右物改 HR 圓柱**(retro 讓曲面中央帶炫光)、**S5 benchmark 改成 4 個旋轉角度評分**(rot 0/30/60/90,roll 加在 PLANE/DISK 的 raycaster,`s5_rot{0,30,60,90}` 各一列+一張 depthmap)、**B3 優化**(修 echo_thr 噪聲底洩漏 + 加 `recover_bg_frac=0.85` 撈回閘門)→ **B3 在 depth_rmse 與 mIoU 處處 ≥ OURS**(見 §1)。新工具 `tools/show_roll_effect.py`、`show_cylinder_optics.py`、`show_optics_channels.py`。**60 pytest 全過**。
+> 之前更新:**2026-06-15(上午)** — **(A) 移除 veiling 層**(TODO #1,commit `ecd4acd`):veiling 是手動注入、無法從 trigger-probability+optics 第一性原理導出 → 連同 `is_veil_affected` GT、`config.py` veil_* keys、`tools/show_veil.py`/`compare_veil_beam.py` 全移除;新增 `tools/verify_veiling_removed.py`。pile-up+blooming(可導出)保留。**(B) 反射模型物理正確化 + 新 retro channel**(commit `3461ee3`):monostatic Fresnel→F0、Smith G→Beckmann、**Lambertian 補 1/π**、反光標誌改獨立 `rho_retro` 增益(F0≈0.04)取代「低 m 鏡面假 retro」;`reflectivity_lookup()`→4-tuple、`is_hr` 保留 retro;新增 `validate_optics()`(全斷言 PASS,含頭號斷言 θ=10° retro 仍 glare/specular 已死)。**⚠️ 校正債(阻塞 dataset/benchmark 重生)**:1/π 讓純漫射背景牆暗 ~π 倍、`optics_constant` 暫未動 → **4 物理測試 fail**(S1 flat B1/B2、SPAD walk;60→56 passed)。**下一步必須先重校 `optics_constant`(×~π)+ `rho_retro`,再重跑測試/benchmark,最後才生 dataset**(見 `docs/TODO_post_advisor.md` §1b)。
 > 之前更新:**2026-06-10** — **報告 PPT v2 產出**(`tools/build_report_pptx.py` → `results/report/SPAD_LiDAR_Report_v2.pptx`,44 頁,套交大 NYCU 公版 `template.pptx`;新工具 `tools/make_equations.py`、`tools/make_scene_montage.py`;`report_stage1_figures.py` 定位圖 latency 修正);**B4 loss 更正 = 純 masked L1 初版**(非 GLARE_W=40;加權版在正常區亂抓被否決,2026-06-08 使用者確認,STATUS/CLAUDE/記憶已同步);**與教授討論後 8 點 TODO → `docs/TODO_post_advisor.md`**(canonical TODO 清單);新增 `/checkpoint`+`/resume` skills(`.claude/skills/`)。報告輸出在 `results/`(gitignored,由 tools 重生)。**2026-06-07** — latency 改 pipeline-latency 模型(OURS 0.91μs≈B1);S5 d_min(R) sweep 加密每 1m + 每演算法 depth-resolution 圖;**全報告圖套統一 publication style(`evaluation.plots.set_paper_style`)並全部重生**(benchmark 18 圖 + S5×2 + S4 + Stage-1×8)。**2026-06-05** — **B4 正式訓練完成並裝機重生 benchmark**(residual + **純 masked L1**;`--glare_weight` 預設 0.0)。Colab 訓出兩版,經 `tools/compare_b4_versions.py` 比對:**選保守的初版 A `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷)而非加權 B 版 `b4_unet_v2.pt`(recall 更高但會污染乾淨像素,S3 乾淨 RMSE 飆 1.19m)。**裝機是純 masked L1 初版;加權版在正常區亂抓→否決**(2026-06-08 使用者確認)。`benchmark.csv` + `REPORT.md` + 18 圖已用 A 版重生。早先:dataset 正式 7000 張(5000/1000/1000);`colab/`(凍結)+ `colab_v2/`(weighted)訓練包;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`。**60 pytest 全過**。
 > ⚠️ 報告敘事待更新:新 B4 在 depth_rmse 上 **S2/S3/S6 反而贏過 B3**(ghost 極少、乾淨像素零損傷),但 background_recall 仍低於 B3。天花板已非「B3 完勝」→ 變成 **B3(recall 最高)vs B4(RMSE/ghost 最佳)各擅勝場**。見 §1 與選項2 破口。
 
@@ -28,19 +29,19 @@
 
 ---
 
-## 1. 最新 Benchmark（S1–S6,depth_rmse m,common-valid）
+## 1. 最新 Benchmark（depth_rmse m,common-valid;2026-06-15 重跑:veiling 移除 + 背景重校 + retro + S3 圓柱 + S5 四角度 + B3 修復）
 
-| 場景 | B1 | B2 | OURS | B3 | **B4(正式 A)** |
+| 場景 | B1 | B2 | OURS | B3 | B4(stale) |
 |---|---|---|---|---|---|
-| S1 Flat | 0.13 | 0.07 | 0.13 | 0.13 | **0.022** |
-| **S2** Single-HR | 3.62 | 3.62 | 1.39 | 0.20 | **0.147** |
-| **S3** Multi-Obj | 2.82 | 2.73 | 1.56 | 1.20 | **0.452** |
-| S4 Ambient(=20000) | 11.7 | 11.7 | 11.7 | 11.7 | 11.69 |
-| **S5** Lateral | 9.63 | 9.51 | 4.50 | **0.43** | 0.527 |
-| **S6** Range | 3.63 | 3.50 | 1.99 | 0.32 | **0.121** |
+| S1 Flat | 0.135 | 0.072 | 0.135 | 0.135 | 0.062 |
+| **S2** Single-HR | 3.31 | 3.29 | **0.203** | 0.203 | 0.26 |
+| **S3** Multi-Obj(右=HR圓柱) | 2.67 | 2.67 | **0.354** | 0.354 | 0.52 |
+| S4 Ambient(=20000) | 10.8 | 10.4 | 10.8 | 10.8 | 15.4 |
+| **S5** Lateral rot0/30/60/90 | 9.2/9.4/6.8/0.29 | 同 | 1.34/2.24/1.50/0.29 | **0.23/0.26/0.28/0.29** | 0.71/1.97/2.54/1.72 |
+| **S6** Range | 3.31 | 3.31 | 1.45 | **0.27** | 0.21 |
 
-**故事(2026-06-05 更新,B4 正式訓練後)**:含眩光時 **B4 與 B3 是兩種天花板**——B4(DL,residual + 純 masked L1)depth_rmse 在 S2/S3/S6 反而**贏過 B3**(ghost 極少、乾淨像素零損傷),但 **background_recall 仍低於 B3**(S3 B4 0.50 vs B3 0.65;S5 0.77 vs 1.0);B3 recall/解析度(S5 0.43)最強但 ghost 多。**OURS 用 B1 級延遲拿到接近天花板的精度**(賣點不變);B1≈B2 眩光下整片鬼影;B2 付排序代價零增益。**Latency(2026-06-05 改 pipeline-latency 模型)**:streaming 前處理報固定管線延遲(frame-size 無關)→ **OURS 0.91μs ≈ B1 0.88μs**(賣點立住)、**B2 13μs**(每 CUT 排序 O(T×N_train),~14× OURS);batch 後處理報整幀運算 → **B3 69ms、B4 30ms**(GPU)。μs vs ms 跨 ~5 數量級。圖 `metric_latency_us.png` 已改 log 軸。
-**選 A 版理由**:Colab 兩版經 `tools/compare_b4_versions.py` 比對,B 版 `b4_unet_v2.pt` recall 更高但在乾淨像素亂撈(S3 205 px 推歪、乾淨 RMSE 1.19m);A 版 `b4_unet.pt` 只在炫光區動作、乾淨區零損傷 → 採 A。
+**故事(2026-06-15 大翻轉)**:**移除 veiling + 背景重校後 OURS 暴漲成主角**(S2 1.39→0.20、S5 4.5→1.3、S3 1.56→0.35),用 **B1 級延遲**拿到接近天花板精度。**B3 修復後重新坐穩後處理天花板**:修了 echo_thr 噪聲底洩漏 + 加 `recover_bg_frac=0.85` 撈回閘門(只在「鬼影前方是完整可見牆」才撈,不碰前景物體邊緣的微弱背景縫)→ **B3 在 depth_rmse 與 mIoU 處處 ≥ OURS**,有水平炫光的場景(S5 rot0/30/60、S6)**大勝**(~0.23-0.28 vs OURS 1.3-2.2),無炫光/已達地板的(S1/S4/S5 rot90、S2/S3)持平(沒東西可撈→B3=B1=OURS,結構必然)。**S5 角度依存**:blooming 是 x-only,rot 越接近 90°(縫隙轉成垂直)越好解析;rot0(水平縫)最難。**B4 數字不可信**(stale checkpoint,用「含 veiling」舊 forward model 訓練 → off-distribution;要重生 dataset+重訓才公平)。B1≈B2 眩光下整片鬼影。
+**Latency 不變**(pipeline-latency 模型):OURS 0.91μs≈B1、B2 13μs(排序)、B3/B4 batch ms 級。
 重生:`python -m evaluation.runner --all` → `python -m evaluation.report --with-plots`(注意 Excel 別開著 csv)。
 
 ---
