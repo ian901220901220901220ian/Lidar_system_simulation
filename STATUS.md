@@ -4,7 +4,8 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-06-15(下午)** — **S3 右物改 HR 圓柱**(retro 讓曲面中央帶炫光)、**S5 benchmark 改成 4 個旋轉角度評分**(rot 0/30/60/90,roll 加在 PLANE/DISK 的 raycaster,`s5_rot{0,30,60,90}` 各一列+一張 depthmap)、**B3 優化**(修 echo_thr 噪聲底洩漏 + 加 `recover_bg_frac=0.85` 撈回閘門)→ **B3 在 depth_rmse 與 mIoU 處處 ≥ OURS**(見 §1)。新工具 `tools/show_roll_effect.py`、`show_cylinder_optics.py`、`show_optics_channels.py`。**60 pytest 全過**。
+> 最後更新:**2026-06-16** — **dataset 正式重生 7703 張**(12 類:新增 **T11** normal前+HR後、T7-9 加 **roll**;新 forward model 無 veiling+retro+背景重校;舊 9.6GB data/ 已刪)。**下一步=重訓 B4**(現 checkpoint 是舊資料訓的,stale)。
+> 之前更新:**2026-06-15(下午)** — **S3 右物改 HR 圓柱**(retro 讓曲面中央帶炫光)、**S5 benchmark 改成 4 個旋轉角度評分**(rot 0/30/60/90,roll 加在 PLANE/DISK 的 raycaster,`s5_rot{0,30,60,90}` 各一列+一張 depthmap)、**B3 優化**(修 echo_thr 噪聲底洩漏 + 加 `recover_bg_frac=0.85` 撈回閘門)→ **B3 在 depth_rmse 與 mIoU 處處 ≥ OURS**(見 §1)。新工具 `tools/show_roll_effect.py`、`show_cylinder_optics.py`、`show_optics_channels.py`。**60 pytest 全過**。
 > 之前更新:**2026-06-15(上午)** — **(A) 移除 veiling 層**(TODO #1,commit `ecd4acd`):veiling 是手動注入、無法從 trigger-probability+optics 第一性原理導出 → 連同 `is_veil_affected` GT、`config.py` veil_* keys、`tools/show_veil.py`/`compare_veil_beam.py` 全移除;新增 `tools/verify_veiling_removed.py`。pile-up+blooming(可導出)保留。**(B) 反射模型物理正確化 + 新 retro channel**(commit `3461ee3`):monostatic Fresnel→F0、Smith G→Beckmann、**Lambertian 補 1/π**、反光標誌改獨立 `rho_retro` 增益(F0≈0.04)取代「低 m 鏡面假 retro」;`reflectivity_lookup()`→4-tuple、`is_hr` 保留 retro;新增 `validate_optics()`(全斷言 PASS,含頭號斷言 θ=10° retro 仍 glare/specular 已死)。**⚠️ 校正債(阻塞 dataset/benchmark 重生)**:1/π 讓純漫射背景牆暗 ~π 倍、`optics_constant` 暫未動 → **4 物理測試 fail**(S1 flat B1/B2、SPAD walk;60→56 passed)。**下一步必須先重校 `optics_constant`(×~π)+ `rho_retro`,再重跑測試/benchmark,最後才生 dataset**(見 `docs/TODO_post_advisor.md` §1b)。
 > 之前更新:**2026-06-10** — **報告 PPT v2 產出**(`tools/build_report_pptx.py` → `results/report/SPAD_LiDAR_Report_v2.pptx`,44 頁,套交大 NYCU 公版 `template.pptx`;新工具 `tools/make_equations.py`、`tools/make_scene_montage.py`;`report_stage1_figures.py` 定位圖 latency 修正);**B4 loss 更正 = 純 masked L1 初版**(非 GLARE_W=40;加權版在正常區亂抓被否決,2026-06-08 使用者確認,STATUS/CLAUDE/記憶已同步);**與教授討論後 8 點 TODO → `docs/TODO_post_advisor.md`**(canonical TODO 清單);新增 `/checkpoint`+`/resume` skills(`.claude/skills/`)。報告輸出在 `results/`(gitignored,由 tools 重生)。**2026-06-07** — latency 改 pipeline-latency 模型(OURS 0.91μs≈B1);S5 d_min(R) sweep 加密每 1m + 每演算法 depth-resolution 圖;**全報告圖套統一 publication style(`evaluation.plots.set_paper_style`)並全部重生**(benchmark 18 圖 + S5×2 + S4 + Stage-1×8)。**2026-06-05** — **B4 正式訓練完成並裝機重生 benchmark**(residual + **純 masked L1**;`--glare_weight` 預設 0.0)。Colab 訓出兩版,經 `tools/compare_b4_versions.py` 比對:**選保守的初版 A `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷)而非加權 B 版 `b4_unet_v2.pt`(recall 更高但會污染乾淨像素,S3 乾淨 RMSE 飆 1.19m)。**裝機是純 masked L1 初版;加權版在正常區亂抓→否決**(2026-06-08 使用者確認)。`benchmark.csv` + `REPORT.md` + 18 圖已用 A 版重生。早先:dataset 正式 7000 張(5000/1000/1000);`colab/`(凍結)+ `colab_v2/`(weighted)訓練包;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`。**60 pytest 全過**。
 > ⚠️ 報告敘事待更新:新 B4 在 depth_rmse 上 **S2/S3/S6 反而贏過 B3**(ghost 極少、乾淨像素零損傷),但 background_recall 仍低於 B3。天花板已非「B3 完勝」→ 變成 **B3(recall 最高)vs B4(RMSE/ghost 最佳)各擅勝場**。見 §1 與選項2 破口。
@@ -86,12 +87,13 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 
 ---
 
-## 6. Dataset（11 類結構化生成器,2026-06-04 改版）
-`training/scene_factory.py`(11 類,每類**強制不變量**)+ `training/dataset.py`(每類各自子資料夾、T0 少、train/val/test、manifest 記 factors、per-type montage)。`.npz` 存 **histogram(超集)+GT(含 is_veil_affected)**;**多重回波點雲 derive 不存**。
-類型:T0 flat / T1 單HR / T2 單normal / T3 2HR重疊 / T4 HR前+normal後重疊(眩光遮弱目標⭐) / T5 2normal重疊 / T6 多物 / T7 2HR橫向stripe / T8 2normal橫向 / T9 HR+normal橫向 / T10 開放道路。
-不變量:重疊型=前物對齊後物影像欄+**部分重疊**(overlap_frac 0.35–1.0,非總是大包小);橫向型=細高 **stripe**+間距(含次像素=解析度極限);HR 型必含 HR。
-形狀:**box / disk(圓/橢圓,新增 DISK primitive)/ cyl**。**旋轉(roll/tilt)未加**(需升級 raycaster,待辦)。
-指令:`python -m training.dataset --num_scenes 7000 --split 0.714286 0.142857 0.142857 --viz`。**目前 `data/` 是正式集 7000 張(train/val/test=5000/1000/1000,10.2GB),每類子資料夾 + 22 montage**。**data/ 已 gitignore**。
+## 6. Dataset（12 類結構化生成器,2026-06-16 重生）
+`training/scene_factory.py`(**12 類** T0–T11,每類**強制不變量**)+ `training/dataset.py`(每類各自子資料夾、T0 少、train/val/test、manifest 記 factors、per-type montage=**前 6 張** GT-depth 單張)。`.npz` 存 **histogram(超集)+GT**(veiling 已移除,GT 無 is_veil_affected);**多重回波點雲 derive 不存**。
+類型:T0 flat / T1 單HR / T2 單normal / T3 2HR重疊 / T4 HR前+normal後重疊(眩光遮弱⭐) / T5 2normal重疊 / T6 多物 / T7 2HR橫向stripe **+roll** / T8 2normal橫向 **+roll** / T9 HR+normal橫向 **+roll** / T10 開放道路 / **T11 normal前+HR後重疊(眩光躲弱前景後,T4 反面⭐NEW)**。
+不變量:重疊型=前物對齊後物影像欄+**部分重疊**(overlap_frac 0.35–1.0);橫向型=細高 **stripe**+間距(含次像素=解析度極限)+ **整個 pattern 平面內 roll 0/30/45/60/90°**;HR 型必含 HR。
+形狀:**box / disk(圓/橢圓)/ cyl / plane**;**平面內 roll 已實作(PLANE/DISK,用於 T7-9)**,圓柱 roll / tilt 未做。
+指令:`python -m training.dataset --num_scenes 7700 --split 0.714286 0.142857 0.142857 --viz`。**目前 `data/` 是正式集 7703 張(train/val/test=5502/1100/1101,11GB,新 forward model:無 veiling + retro + 背景重校),每類子資料夾 + 12 montage**。**data/ 已 gitignore**。
+- **預覽/inference 集**:`tools/make_preview_dataset.py` → `data_preview/`(扁平,每類 10 張共 120,npz+png,已 gitignore)。
 - **dataset.py 改動(2026-06-05)**:simulator/scene_factory 改 **lazy import**(iter_split 不需 simulator → colab 包可不帶 simulator);新增 `--split` CLI;**manifest 路徑改 POSIX `/`**(原 Windows `\` 在 Colab 壞)+ iter_split 讀時 `.replace("\\","/")` 防禦。
 
 ---
