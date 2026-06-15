@@ -125,6 +125,7 @@ ALGORITHM_CONFIG = {
         # open_radius_px) blob. So thin blooming halos + scattered veil/anomaly ghosts ->
         # recovered to background; solid HR targets -> kept.
         'plane_front_tol_m': 1.0,   # how much nearer than the plane counts as off-plane (m); > pile-up walk so background noise is not flagged
+        'recover_bg_frac': 0.85,    # Step-3 recovery gate: only recover a near return to the background plane if its on-plane (background) echo is >= this fraction of the typical fully-visible wall brightness. A genuine glare ghost sits in front of the FULLY visible wall (bg echo ~ full brightness); a solid object's edge only exposes a faint sub-pixel SLIVER of background -> weak bg echo -> NOT recovered (so we never push a real foreground surface onto the wall). Distinguishes ghost-over-wall from object-edge mixed pixels.
         'obj_keep_ratio': 0.6,      # keep off-plane pixels brighter than this x max intensity as real-object cores
         'open_radius_px': 2,        # morphological opening radius (px) to drop thin halo fringes / scattered ghosts from the object mask
     },

@@ -80,6 +80,7 @@ class B3Udf(AlgorithmBase):
         self.inlier_thr = p['msac_inlier_thr_m']
         self.msac_iters = p['msac_iterations']
         self.bg_tol = p.get('plane_front_tol_m', 1.0)     # |echo - plane| <= this -> "a background echo"
+        self.recover_bg_frac = p.get('recover_bg_frac', 0.85)  # bg echo must be >= this x wall brightness to recover
         self.cm_size = ALGORITHM_CONFIG['ours']['cm_size']
         self._intr = None
         self._rng = None
@@ -94,7 +95,15 @@ class B3Udf(AlgorithmBase):
         noise = self._ambient_floor if self._ambient_floor is not None else 0.0
 
         # Step 0: multi-echo point cloud (top-K returns per pixel)
-        echo_thr = max(noise * self.cm_size, 1.0)         # an echo's window sum must beat the noise window
+        # echo_thr must clear the NOISE FLOOR with margin. A pure-noise CoM window sums to
+        # ~noise*cm_size on average (Poisson sigma = sqrt(noise*cm_size)); thresholding at that
+        # MEAN lets the per-pixel strongest noise window (max over ~T windows, over a whole
+        # frame of pixels) leak through as a spurious "background" echo -> B3 then falsely
+        # recovers opaque-object pixels to the background plane. A ~6-sigma margin lifts the gate
+        # above the frame-wide noise extreme so only genuine echoes pass. (OURS guards the same
+        # way via K_sig*noise.)
+        nw = max(noise * self.cm_size, 1.0)
+        echo_thr = nw + 6.0 * np.sqrt(nw)
         depth_bin, intensity, valid = extract_top_k_echoes(h, self.cm_size, echo_thr, _K_ECHO)
         depth_m = bin_to_meter(depth_bin).astype(np.float64)          # (H,W,K)
         dirs = pixel_center_dirs(intr)                                # (H,W,3)
@@ -120,9 +129,16 @@ class B3Udf(AlgorithmBase):
         on_plane = valid & (np.abs(depth_m - plane_range[..., None]) <= self.bg_tol)
         has_bg = on_plane.any(axis=-1)                                # a background return exists here
         bg_int = np.where(on_plane, intensity, -np.inf)
+        bg_imax = bg_int.max(axis=-1)                                 # strongest on-plane (background) echo
         bg_depth = np.take_along_axis(depth_m, bg_int.argmax(axis=-1)[..., None], axis=-1)[..., 0]
         strongest = depth_m[..., 0]                                   # B1 strongest echo
-        recover = has_bg & (strongest < plane_range - self.bg_tol)    # strongest is a near ghost
+        # A genuine glare ghost sits in front of the FULLY VISIBLE wall, so its background echo is
+        # ~full wall brightness. A solid object's edge only exposes a faint sub-pixel SLIVER of
+        # background -> a weak bg echo; recovering it would wrongly push a real foreground surface
+        # onto the wall. So gate recovery on the bg echo being a real wall return, not a sliver.
+        wall_int = np.median(bg_imax[has_bg]) if has_bg.any() else 1.0
+        recover = (has_bg & (strongest < plane_range - self.bg_tol)   # strongest is a near ghost
+                   & (bg_imax >= self.recover_bg_frac * wall_int))    # over a genuinely visible wall
         out_depth = np.where(recover, bg_depth, strongest)            # ghost -> measured background
 
         valid_mask = np.isfinite(out_depth)
