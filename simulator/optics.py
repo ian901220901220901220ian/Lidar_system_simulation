@@ -11,12 +11,18 @@ Model (compromise: simple diffuse + rigorous microfacet specular):
     [Diffuse] Lambertian (energy-conserving; energy taken by specular is not double-counted):
         diffuse_term = (1 - F) * (rho_diff / pi) * cos theta   # proper Lambertian BRDF rho/pi
 
-    [Specular] Cook-Torrance microfacet (Beckmann D x Smith G x Fresnel F):
-        F = F0 + (1 - F0) * (1 - cos theta)^5            # Schlick, F0 = rho_spec
+    [Specular] Cook-Torrance microfacet (Beckmann D x Smith G x Fresnel F), monostatic:
+        F = F0 = rho_spec                                # const: coaxial h=v -> theta_d=0 (no Schlick)
         D = exp(-tan^2 theta / m^2) / (pi * m^2 * cos^4 theta)   # Beckmann, m=roughness
-        G = [ cos / (cos*(1-k) + k) ]^2,  k = (m+1)^2/8  # Smith-Schlick masking
+        a = 1/(m tan theta); G1 = (3.535a+2.181a^2)/(1+2.276a+2.577a^2) if a<1.6 else 1  # Walter 2007
+        G = G1^2                                         # Beckmann-matched Smith (incidence=view)
         specular_brdf = D * F * G / (4 cos^2 theta)
-        specular_term = specular_brdf * cos theta
+        specular_term = specular_brdf * cos theta        # = D F G / (4 cos theta)
+
+    [Retro] dedicated retroreflector channel (see compute_received_photons, needs R):
+        retro_term = rho_retro * f_obs(alpha) * f_ent(beta),  shares the SAME 1/R^2 geometric term
+        f_obs(alpha) = exp(-(alpha/alpha0)^2)            # observation-angle narrow peak; coaxial alpha~0 -> ~1
+        f_ent(beta)  = cos beta  if beta <= beta_max else 0     # entrance-angle wide support, cutoff ~40deg
 
     Monostatic coaxial assumption: incidence = view angle = theta (normal vs -ray_dir).
     Glare source: at theta->0 Beckmann D does NOT diverge; D(0) = 1/(pi*m^2) is a FINITE peak,
