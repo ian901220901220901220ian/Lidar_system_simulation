@@ -151,8 +151,22 @@ def _intersect_background_plane(D, z_m):
     return t, normal
 
 
-def _intersect_finite_plane(D, center, width_x, height_y):
-    """Finite rectangle facing the sensor (normal -Z), center 'center', width_x by height_y."""
+def _roll_local_xy(hit, center, roll_deg):
+    """Express the hit point in the object's in-plane frame, UN-rotated by roll_deg about the
+    optical +Z axis (so an axis-aligned extent test handles an in-plane-rolled target). Returns
+    (lx, ly) local coordinates relative to the object center."""
+    dx = hit[:, 0] - center[0]
+    dy = hit[:, 1] - center[1]
+    if roll_deg == 0.0:
+        return dx, dy
+    r = np.deg2rad(roll_deg)
+    c, s = np.cos(r), np.sin(r)
+    return c * dx + s * dy, -s * dx + c * dy
+
+
+def _intersect_finite_plane(D, center, width_x, height_y, roll_deg=0.0):
+    """Finite rectangle facing the sensor (normal -Z), center 'center', width_x by height_y.
+    roll_deg rotates it in-plane about +Z (normal/depth unchanged)."""
     N = D.shape[0]
     pz = center[2]
     Dz = D[:, 2]
@@ -160,18 +174,19 @@ def _intersect_finite_plane(D, center, width_x, height_y):
     valid = Dz > 1e-9
     t[valid] = pz / Dz[valid]
     t[t <= 0] = _INF
-    # is the hit point inside the rectangle?
+    # is the hit point inside the (possibly rolled) rectangle?
     hit = D * t[:, None]                            # (N,3)
-    inside = (np.abs(hit[:, 0] - center[0]) <= width_x / 2.0) & \
-             (np.abs(hit[:, 1] - center[1]) <= height_y / 2.0)
+    lx, ly = _roll_local_xy(hit, center, roll_deg)
+    inside = (np.abs(lx) <= width_x / 2.0) & (np.abs(ly) <= height_y / 2.0)
     t[~inside] = _INF
     normal = np.tile(np.array([0.0, 0.0, -1.0]), (N, 1))
     return t, normal
 
 
-def _intersect_disk(D, center, width_x, height_y):
+def _intersect_disk(D, center, width_x, height_y, roll_deg=0.0):
     """Flat ellipse/circle facing the sensor (normal -Z), center 'center', full extents
-    width_x by height_y (ellipse inscribed; circle when width_x == height_y)."""
+    width_x by height_y (ellipse inscribed; circle when width_x == height_y). roll_deg rotates
+    it in-plane about +Z (matters for an ellipse; a circle is roll-invariant)."""
     N = D.shape[0]
     pz = center[2]
     Dz = D[:, 2]
@@ -182,8 +197,8 @@ def _intersect_disk(D, center, width_x, height_y):
     hit = D * t[:, None]                            # (N,3)
     ax = np.maximum(width_x / 2.0, 1e-9)
     ay = np.maximum(height_y / 2.0, 1e-9)
-    inside = (((hit[:, 0] - center[0]) / ax) ** 2 +
-              ((hit[:, 1] - center[1]) / ay) ** 2) <= 1.0
+    lx, ly = _roll_local_xy(hit, center, roll_deg)
+    inside = ((lx / ax) ** 2 + (ly / ay) ** 2) <= 1.0
     t[~inside] = _INF
     normal = np.tile(np.array([0.0, 0.0, -1.0]), (N, 1))
     return t, normal
@@ -322,14 +337,15 @@ def raycast_scene(scene: Scene, config, intr: Intrinsics = None, debug: bool = F
 
     # foreground objects
     for o in scene.objects:
+        roll = getattr(o, 'roll_deg', 0.0)
         if o.obj_type == ObjectType.PLANE:
-            t, n = _intersect_finite_plane(D, o.position, o.size[0], o.size[1])
+            t, n = _intersect_finite_plane(D, o.position, o.size[0], o.size[1], roll)
         elif o.obj_type == ObjectType.BOX:
             t, n = _intersect_box(D, o.position, o.size)
         elif o.obj_type == ObjectType.CYLINDER:
             t, n = _intersect_cylinder(D, o.position, o.size[0], o.size[1])
         elif o.obj_type == ObjectType.DISK:
-            t, n = _intersect_disk(D, o.position, o.size[0], o.size[1])
+            t, n = _intersect_disk(D, o.position, o.size[0], o.size[1], roll)
         else:
             raise ValueError(f"Unknown object type: {o.obj_type}")
         surf_t.append(t); surf_n.append(n); surf_id.append(o.object_id)

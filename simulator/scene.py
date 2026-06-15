@@ -51,6 +51,12 @@ class SceneObject:
         name          : human-readable name (debug)
         rho_retro     : retro-reflective gain (NOT a [0,1] albedo). Folds ASTM R_A + the narrow
                         retro-cone concentration gain into one calibration scalar. 0 = non-retro.
+        roll_deg      : in-plane roll (deg), rotation about the optical +Z axis in the image
+                        plane. Only the sensor-facing planar primitives (PLANE, DISK) honor it
+                        (a flat facing target stays flat under roll: normal/depth unchanged, only
+                        its in-plane orientation rotates). 0 = axis-aligned. Used by the S5
+                        lateral-resolution study: a rolled stripe projects a smaller gap onto the
+                        horizontal scan axis, so lateral resolution becomes angle-dependent.
 
     Reflectance convention (used by optics.py):
         rho_total = rho_specular + rho_diffuse (geometry/GT albedo; EXCLUDES rho_retro);
@@ -65,6 +71,7 @@ class SceneObject:
     roughness: float = 0.1
     name: str = ""
     rho_retro: float = 0.0
+    roll_deg: float = 0.0
 
     def __post_init__(self):
         # normalize to float ndarrays so downstream vectorization is safe
@@ -171,11 +178,12 @@ class Scene:
 # Factory functions (convenience for scenes.py and tests; caller manages ids)
 # =============================================================================
 def make_plane(object_id, center, width_x, height_y, rho_specular, rho_diffuse,
-               roughness=0.1, name="", rho_retro=0.0):
-    """Build a finite rectangle facing the sensor (normal -Z)."""
+               roughness=0.1, name="", rho_retro=0.0, roll_deg=0.0):
+    """Build a finite rectangle facing the sensor (normal -Z). roll_deg rotates it in-plane."""
     return SceneObject(ObjectType.PLANE, object_id,
                        np.asarray(center, float), np.array([width_x, height_y, 0.0]),
-                       rho_specular, rho_diffuse, roughness, name, rho_retro=rho_retro)
+                       rho_specular, rho_diffuse, roughness, name, rho_retro=rho_retro,
+                       roll_deg=roll_deg)
 
 
 def make_box(object_id, center, size_xyz, rho_specular, rho_diffuse,
@@ -195,12 +203,13 @@ def make_cylinder(object_id, center, radius, height, rho_specular, rho_diffuse,
 
 
 def make_disk(object_id, center, width_x, height_y, rho_specular, rho_diffuse,
-              roughness=0.1, name="", rho_retro=0.0):
+              roughness=0.1, name="", rho_retro=0.0, roll_deg=0.0):
     """Build a flat ellipse/circle facing the sensor (normal -Z). width_x/height_y are the
-    FULL extents (ellipse inscribed; circle when width_x == height_y)."""
+    FULL extents (ellipse inscribed; circle when width_x == height_y). roll_deg rotates in-plane."""
     return SceneObject(ObjectType.DISK, object_id,
                        np.asarray(center, float), np.array([width_x, height_y, 0.0]),
-                       rho_specular, rho_diffuse, roughness, name, rho_retro=rho_retro)
+                       rho_specular, rho_diffuse, roughness, name, rho_retro=rho_retro,
+                       roll_deg=roll_deg)
 
 
 if __name__ == "__main__":
