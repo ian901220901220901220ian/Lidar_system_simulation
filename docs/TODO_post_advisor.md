@@ -9,8 +9,9 @@
 - ✅ **#1b optics 重校**(optics_constant 0.047 + ambient 4200 SNR=4 + retro_scale 0.11;60 pytest 全過)
 - ✅ **#8 取消 S6 sweep**(深度解析度=TDC 決定,與演算法無關)
 - 🟡 **#4 roll 部分完成**(PLANE/DISK roll + S5 benchmark 四角度 ✅;完整 d_min 角度 sweep + dataset roll ⏳)
+- ✅ **#3 BRDF roughness 圖**(`tools/show_brdf_roughness.py` → `optics_brdf_roughness.png`;m=0.04 mirror … m=0.8 chalk 材質標示 + specular lobe + SPAD count + pile-up 註解)
 - ➕ **額外完成(本 session)**:S3 右物→HR 圓柱、retro channel、**B3 優化(depth_rmse+mIoU 處處 ≥ OURS)**
-- ⏳ **未做**:#2 術語、#3 BRDF roughness 圖、#5 radar 圖、#6 擬真硬體場景(需硬體規格)、#7 報告重構+U-Net 架構圖
+- ⏳ **未做**:#2 術語、#5 radar 圖、#6 擬真硬體場景(需硬體規格)、#7 報告重構+U-Net 架構圖
 - 🔜 **下一步主線**:**重生 dataset**(現 data/ 是「含 veiling」舊 forward model 訓的 → B4 stale)→ 重訓 B4。**建議先把 roll 加進 scene_factory T07/T09 再一次重生**(否則要生兩次)。
 
 ---
@@ -75,9 +76,10 @@ Fresnel→F0 常數、Smith G→Beckmann、**Lambertian 補 1/π**、反光標�
 **結論**:reflection(specular)和 scattering(diffuse)的能量分布,可以用**不同物體**去看差值。BRDF 的 **m(roughness)從小到大** 掃(目前只固定 0.05),看能量分布差異 **以及它們造成的 count 數差異**。
 
 **TODO**
-- [ ] 加一張光學研究圖:固定距離放數個物體,roughness m ∈ {例 0.05, 0.2, 0.5, 0.8} 掃描。
-- [ ] 上排畫 Cook-Torrance specular lobe 隨 m 變化(小 m=尖銳鏡面、大 m=漫射);下排畫對應的 **SPAD histogram 峰值 count 差異**。
-- [ ] 接到報告 optics 那頁當佐證。
+- [x] 光學研究圖 `tools/show_brdf_roughness.py` → `results/figures/optics_brdf_roughness.png`。
+- [x] m ∈ {0.04, 0.1, 0.3, 0.5, 0.8} 各標材質(mirror / glossy paint / brushed metal / rough concrete / chalk)。
+- [x] 上排 Cook-Torrance specular lobe vs 角度;下排 specular 占比(93%→3%)+ 實際 SPAD 峰值 count(+ diffuse 基線 + pile-up dip 註解)。
+- [ ] ⏳ 接到報告 optics 頁(報告重構時一起,見 #7)。
 
 **我的想法**
 - 很好的「專業度」圖,也是另一條 simulator validation:證明我們的光學模型對材質參數有**物理上正確的反應**(低 m → 鏡面尖 → 強 blooming;高 m → 漫射 → 不 bloom),順便解釋「為什麼 HR 會炫光」。
