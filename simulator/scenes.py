@@ -97,15 +97,15 @@ def s2_single_hr(config) -> Scene:
 def s3_multi_object(config) -> Scene:
     """
     S3: background wall + three objects (multi-target, different distances/reflectances).
-      id1: 5m  HR traffic sign (plane, rho=0.95)
-      id2: 8m  medium-reflectance person pole (cylinder, rho=0.40)
-      id3: 12m HR reflective sign (plane, rho=0.90)
+      id1: 5m  HR traffic sign (plane)
+      id2: 8m  medium-reflectance person pole (cylinder, non-retro)
+      id3: 12m HR retroreflective bollard (CYLINDER)
     Placed at different x to avoid occlusion; all within their FOV half-width.
 
-    NOTE: id3 is a PLANE facing the sensor (was a cylinder). With the dedicated retro channel,
-    a retroreflector returns light toward the source over a ~40deg entrance cone; a cylinder's
-    curved surface mostly exceeds that cutoff (only a thin central strip is within beta_max), so
-    a flat facing plate still gives a far cleaner, stronger HR glare target than a cylinder.
+    NOTE: id3 is now a CYLINDER (an HR retroreflective bollard). With the dedicated retro
+    channel, a retroreflector returns light over a ~40deg entrance cone, so the cylinder's
+    central band (|x| < sin(beta_max)*r, ~64% of its projected width) still glares strongly -
+    a curved HR target (bollard / cone / pole), complementing the flat HR plates of id1/S2.
     """
     sc = Scene(name="s3_multi_object", background=_background(config))
     # HR sign at 5m, ~30px; placed left (within 5m FOV half-width)
@@ -116,30 +116,39 @@ def s3_multi_object(config) -> Scene:
     w2 = _size_for_px(config, 28, 8.0)
     sc.add(make_cylinder(2, center=[0.0, 0.0, 8.0], radius=w2 / 2, height=w2 * 2,
                          name="person_pole", **MEDIUM))
-    # HR reflective target at 12m, ~26px; placed right. PLANE facing the sensor so its
-    # retroreflective glare actually returns (a cylinder's tilted surface does not).
+    # HR retroreflective bollard (cylinder) at 12m, ~26px; placed right. The retro channel
+    # makes its central band glare even though the surface is curved.
     w3 = _size_for_px(config, 26, 12.0)
-    sc.add(make_plane(3, center=[0.45 * _fov_half_width_m(config, 12.0), 0.0, 12.0],
-                      width_x=w3, height_y=w3, name="HR_cone", **HR_CONE))
+    sc.add(make_cylinder(3, center=[0.45 * _fov_half_width_m(config, 12.0), 0.0, 12.0],
+                         radius=w3 / 2, height=w3 * 2, name="HR_bollard", **HR_CONE))
     return sc
 
 
 # =============================================================================
 # Sweep scenes
 # =============================================================================
-def s5_lateral_resolution(config, range_m, gap_cm) -> Scene:
+def s5_lateral_resolution(config, range_m, gap_cm, roll_deg=0.0) -> Scene:
     """
-    S5: two vertical HR stripes (5cm wide, rho=0.95) at distance range_m, edge-to-edge
-    gap of gap_cm. The gap reveals the background wall -> can the algorithm report the
-    background distance in the gap (resolvable)? Meaningful only if range_m < background_z.
+    S5: two HR stripes (5cm wide) at distance range_m, edge-to-edge gap of gap_cm. The gap
+    reveals the background wall -> can the algorithm report the background distance in the gap
+    (resolvable)? Meaningful only if range_m < background_z.
+
+    roll_deg rotates the WHOLE two-stripe pattern in-plane (both the stripe centers and their
+    orientation rotate rigidly about the optical axis). At 0deg the gap is horizontal (along the
+    scan axis x); at 90deg it is vertical. Because blooming is x-only (the scan axis), lateral
+    resolution becomes ANGLE-DEPENDENT (the gap projects differently onto the scan axis, and the
+    blooming halo cuts across the gap at an angle) - the point of the S5 rotation study.
     """
-    sc = Scene(name=f"s5_R{range_m}_d{gap_cm}cm", background=_background(config))
+    sc = Scene(name=f"s5_R{range_m}_d{gap_cm}cm_r{int(roll_deg)}", background=_background(config))
     stripe_w = 0.05                                  # 5cm physical width (fine resolution feature, not px-scaled)
-    half = gap_cm / 100.0 / 2.0 + stripe_w / 2.0     # stripe center to optical axis
-    for i, x in enumerate([-half, +half]):
-        sc.add(make_box(i + 1, center=[x, 0.0, range_m],
-                        size_xyz=[stripe_w, 1.0, 0.05],   # height 1m (fills vertical frame at near range)
-                        name=f"stripe{i+1}", **HR_SIGN))
+    half = gap_cm / 100.0 / 2.0 + stripe_w / 2.0     # stripe center to optical axis (along the gap axis)
+    r = np.deg2rad(roll_deg)
+    c, s = np.cos(r), np.sin(r)
+    for i, base_x in enumerate([-half, +half]):
+        cx, cy = base_x * c, base_x * s              # rotate the stripe center about the optical axis
+        sc.add(make_plane(i + 1, center=[cx, cy, range_m],
+                          width_x=stripe_w, height_y=1.0,   # 1m tall (fills vertical frame at near range)
+                          name=f"stripe{i+1}", roll_deg=roll_deg, **HR_SIGN))
     return sc
 
 

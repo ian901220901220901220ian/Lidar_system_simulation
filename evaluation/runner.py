@@ -98,17 +98,22 @@ def _build_canonical_scene(scene_name, config):
         # noise at >=30000). The full degradation curve (100 -> 100000 kcps) is the proper
         # S4 analysis: evaluation/sweeps.py --ambient.
         return scene_lib.s2_single_hr(config), {"ambient_kcps": 20000.0}
-    if scene_name == "s5_lateral_res":
-        # representative: 5 m range, 10 cm gap (mid of the sweep)
-        return scene_lib.s5_lateral_resolution(config, 5.0, 10), {}
+    if scene_name.startswith("s5_rot"):
+        # S5 lateral resolution scored at 4 in-plane rotation angles (0/30/60/90 deg) of the
+        # whole two-stripe pattern; representative 5 m range, 10 cm gap. Blooming is x-only, so
+        # resolvability is angle-dependent -> four figures, four scores.
+        roll = float(scene_name[len("s5_rot"):])
+        return scene_lib.s5_lateral_resolution(config, 5.0, 10, roll_deg=roll), {}
     if scene_name == "s6_range_res":
         # representative: 1 m depth gap
         return scene_lib.s6_range_resolution(config, 1.0), {}
     raise ValueError(f"unknown canonical scene '{scene_name}'")
 
 
-CANONICAL_SCENES = ["s1_flat", "s2_single_hr", "s3_multi_object",
-                    "s4_ambient_sweep", "s5_lateral_res", "s6_range_res"]
+S5_ROT_ANGLES = [0, 30, 60, 90]
+CANONICAL_SCENES = (["s1_flat", "s2_single_hr", "s3_multi_object", "s4_ambient_sweep"]
+                    + [f"s5_rot{a}" for a in S5_ROT_ANGLES]
+                    + ["s6_range_res"])
 
 
 def build_scene_data(scene_name, config=SYSTEM_CONFIG, optics_config=OPTICS_CONFIG) -> SceneData:

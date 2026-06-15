@@ -87,7 +87,10 @@ SCENE_ORDER = [
     "s2_single_hr",
     "s3_multi_object",
     "s4_ambient_sweep",
-    "s5_lateral_res",
+    "s5_rot0",
+    "s5_rot30",
+    "s5_rot60",
+    "s5_rot90",
     "s6_range_res",
 ]
 SCENE_LABELS = {
@@ -95,7 +98,10 @@ SCENE_LABELS = {
     "s2_single_hr": "S2 Single HR",
     "s3_multi_object": "S3 Multi-Object",
     "s4_ambient_sweep": "S4 Ambient",
-    "s5_lateral_res": "S5 Lateral Res",
+    "s5_rot0": "S5 Lateral 0deg",
+    "s5_rot30": "S5 Lateral 30deg",
+    "s5_rot60": "S5 Lateral 60deg",
+    "s5_rot90": "S5 Lateral 90deg",
     "s6_range_res": "S6 Range Res",
 }
 
