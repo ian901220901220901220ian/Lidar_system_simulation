@@ -155,6 +155,16 @@ OPTICS_CONFIG = {
     'optics_constant': 0.01,      # overall optical calibration C_opt. Calibrated (6.2) with background 28m as the main Lambertian reference: 28m walk ~-3cm (Tontini 1-3cm), peak >> ambient -> reliable frame-wide; near HR heavily saturated -> strong glare (real 1/R^2 dynamic range). See tools/calibrate_optics.py
     'specular_scale': 1.0,        # scales ONLY the specular (reflected) term; affects HR objects / blooming halo, NOT the diffuse background wall (rho_spec=0) -> wall SNR stays ~8 regardless. Raised 0.3->1.0 (= full Cook-Torrance specular, no artificial knockdown) so the near HR blooming-halo ghost is bright enough to clear the distance-adaptive cond_A near-zone threshold N>>3 (i_sat_shifts=[3,4,5]); near HR re-saturates, which is physically realistic for retroreflectors. Tuned via tools/sweep_specular_isat.py: 1.0 = best mean depth_rmse + near-best recall over the glare scenes, over-recovery=0 (higher degrades S2 rmse for negligible recall gain).
     'reference_distance_m': 1.0,  # reference distance R_ref (m) for the 1/R^2 term
+    # --- Retroreflector channel (retro-BRDF; replaces "low-m specular as fake retro") ---
+    # A retroreflector returns light toward the SOURCE, so in a monostatic LiDAR it stays
+    # bright over a wide entrance-angle cone (NOT a narrow mirror lobe). Modeled as a separate
+    # channel: retro_recv = rho_retro * f_obs(alpha) * f_ent(beta) * geometric_term, sharing the
+    # SAME 1/R^2 geometric term (its "doesn't fade with range" comes from the gain in rho_retro,
+    # not from dropping 1/R^2).
+    'retro_alpha0_deg': 0.3,      # observation-angle half-width (deg): retro return falls off as the
+                                  #   transceiver baseline opens the angle alpha between illum & view. f_obs=exp(-(alpha/alpha0)^2).
+    'retro_beta_max_deg': 40.0,   # entrance-angle (beta) cutoff (deg): retro sheeting keeps returning up to ~this tilt, then drops.
+    'retro_baseline_m': 0.0,      # transmit/receive baseline (m). Coaxial => 0 => alpha=0 => f_obs=1.
 }
 
 

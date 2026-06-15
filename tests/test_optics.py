@@ -31,9 +31,9 @@ def test_lambertian_independent_of_roughness():
 
 
 def test_diffuse_follows_cosine():
-    # diffuse at 0 deg = (1-F0)*rho_diff; falls with cos
+    # diffuse at 0 deg = (1-F0)*(rho_diff/pi) (proper Lambertian BRDF rho/pi); falls with cos
     diff0, _ = _cook_torrance_reflectance(np.array([1.0]), np.array([0.6]), np.array([0.35]), np.array([0.1]))
-    assert diff0[0] == pytest.approx((1 - 0.6) * 0.35, rel=1e-6)
+    assert diff0[0] == pytest.approx((1 - 0.6) * 0.35 / np.pi, rel=1e-6)
 
 
 def test_grazing_specular_is_finite_and_zero():

@@ -45,12 +45,16 @@ class SceneObject:
                           - BOX     : (size_x, size_y, size_z) full sizes (not half)
                           - CYLINDER: (radius, height, _) last ignored
         rho_specular  : specular reflectance component; used as Cook-Torrance Fresnel F0
+                        (dielectric ~0.04 for retro signs; the strong return is rho_retro)
         rho_diffuse   : diffuse (Lambertian) reflectance component
         roughness     : surface roughness m (Beckmann); smaller -> more mirror-like (stronger glare); ~(0, 1]
         name          : human-readable name (debug)
+        rho_retro     : retro-reflective gain (NOT a [0,1] albedo). Folds ASTM R_A + the narrow
+                        retro-cone concentration gain into one calibration scalar. 0 = non-retro.
 
     Reflectance convention (used by optics.py):
-        total reflectance rho ~= rho_specular + rho_diffuse; is_hr when rho > 0.7 (CLAUDE.md 6.4)
+        rho_total = rho_specular + rho_diffuse (geometry/GT albedo; EXCLUDES rho_retro);
+        is_hr when rho_total > 0.7 OR rho_retro > 0 (a retro sign's albedo is <0.7 but it is HR).
     """
     obj_type: ObjectType
     object_id: int
@@ -60,6 +64,7 @@ class SceneObject:
     rho_diffuse: float
     roughness: float = 0.1
     name: str = ""
+    rho_retro: float = 0.0
 
     def __post_init__(self):
         # normalize to float ndarrays so downstream vectorization is safe
@@ -68,13 +73,15 @@ class SceneObject:
 
     @property
     def rho_total(self) -> float:
-        """Total reflectance (specular + diffuse), used for GT and is_hr."""
+        """Albedo (specular + diffuse) for GT/geometry; intentionally EXCLUDES rho_retro."""
         return self.rho_specular + self.rho_diffuse
 
     @property
     def is_hr(self) -> bool:
-        """Whether this is a High-Reflective object, threshold rho > 0.7 (CLAUDE.md 6.4)."""
-        return self.rho_total > 0.7
+        """High-Reflective: rho_total > 0.7 OR a retroreflector (rho_retro > 0). A retro sign's
+        dielectric albedo (F0 ~0.04 + diffuse) is < 0.7, yet it is physically HR -> the label
+        must not drop (it gates blooming and the GT glare masks)."""
+        return (self.rho_total > 0.7) or (self.rho_retro > 0.0)
 
 
 @dataclass
@@ -87,6 +94,7 @@ class Background:
     rho_specular: float = 0.0
     rho_diffuse: float = 0.5
     roughness: float = 0.5      # walls are usually rough (diffuse-dominated), near-zero specular
+    rho_retro: float = 0.0      # background is never retroreflective
     object_id: int = 0
 
     @property
@@ -95,7 +103,7 @@ class Background:
 
     @property
     def is_hr(self) -> bool:
-        return self.rho_total > 0.7
+        return (self.rho_total > 0.7) or (self.rho_retro > 0.0)
 
 
 @dataclass
@@ -119,27 +127,31 @@ class Scene:
 
     def reflectivity_lookup(self):
         """
-        Build object_id -> (rho_specular, rho_diffuse, roughness) lookup arrays for
-        vectorized use in optics.py.
+        Build object_id -> (rho_specular, rho_diffuse, roughness, rho_retro) lookup arrays
+        for vectorized use in optics.py.
 
         Returns:
             rho_spec  : (max_id+1,) np.ndarray
             rho_diff  : (max_id+1,) np.ndarray
             roughness : (max_id+1,) np.ndarray
+            rho_retro : (max_id+1,) np.ndarray  (0 for non-retro materials)
             index 0 is the background.
         """
         max_id = max([self.background.object_id] + [o.object_id for o in self.objects])
         rho_spec = np.zeros(max_id + 1, dtype=np.float64)
         rho_diff = np.zeros(max_id + 1, dtype=np.float64)
         roughness = np.full(max_id + 1, 0.1, dtype=np.float64)
+        rho_retro = np.zeros(max_id + 1, dtype=np.float64)
         rho_spec[self.background.object_id] = self.background.rho_specular
         rho_diff[self.background.object_id] = self.background.rho_diffuse
         roughness[self.background.object_id] = self.background.roughness
+        rho_retro[self.background.object_id] = self.background.rho_retro
         for o in self.objects:
             rho_spec[o.object_id] = o.rho_specular
             rho_diff[o.object_id] = o.rho_diffuse
             roughness[o.object_id] = o.roughness
-        return rho_spec, rho_diff, roughness
+            rho_retro[o.object_id] = o.rho_retro
+        return rho_spec, rho_diff, roughness, rho_retro
 
     def summary(self) -> str:
         """Return a scene summary string (for debug checkpoints)."""
@@ -159,36 +171,36 @@ class Scene:
 # Factory functions (convenience for scenes.py and tests; caller manages ids)
 # =============================================================================
 def make_plane(object_id, center, width_x, height_y, rho_specular, rho_diffuse,
-               roughness=0.1, name=""):
+               roughness=0.1, name="", rho_retro=0.0):
     """Build a finite rectangle facing the sensor (normal -Z)."""
     return SceneObject(ObjectType.PLANE, object_id,
                        np.asarray(center, float), np.array([width_x, height_y, 0.0]),
-                       rho_specular, rho_diffuse, roughness, name)
+                       rho_specular, rho_diffuse, roughness, name, rho_retro=rho_retro)
 
 
 def make_box(object_id, center, size_xyz, rho_specular, rho_diffuse,
-             roughness=0.1, name=""):
+             roughness=0.1, name="", rho_retro=0.0):
     """Build an axis-aligned box (AABB); size_xyz are full sizes (m)."""
     return SceneObject(ObjectType.BOX, object_id,
                        np.asarray(center, float), np.asarray(size_xyz, float),
-                       rho_specular, rho_diffuse, roughness, name)
+                       rho_specular, rho_diffuse, roughness, name, rho_retro=rho_retro)
 
 
 def make_cylinder(object_id, center, radius, height, rho_specular, rho_diffuse,
-                  roughness=0.1, name=""):
+                  roughness=0.1, name="", rho_retro=0.0):
     """Build an upright cylinder (axis along +Y); center is the cylinder center."""
     return SceneObject(ObjectType.CYLINDER, object_id,
                        np.asarray(center, float), np.array([radius, height, 0.0]),
-                       rho_specular, rho_diffuse, roughness, name)
+                       rho_specular, rho_diffuse, roughness, name, rho_retro=rho_retro)
 
 
 def make_disk(object_id, center, width_x, height_y, rho_specular, rho_diffuse,
-              roughness=0.1, name=""):
+              roughness=0.1, name="", rho_retro=0.0):
     """Build a flat ellipse/circle facing the sensor (normal -Z). width_x/height_y are the
     FULL extents (ellipse inscribed; circle when width_x == height_y)."""
     return SceneObject(ObjectType.DISK, object_id,
                        np.asarray(center, float), np.array([width_x, height_y, 0.0]),
-                       rho_specular, rho_diffuse, roughness, name)
+                       rho_specular, rho_diffuse, roughness, name, rho_retro=rho_retro)
 
 
 if __name__ == "__main__":
@@ -208,7 +220,8 @@ if __name__ == "__main__":
 
     print("[scene.py checkpoint]")
     print(scene.summary())
-    rho_spec, rho_diff, roughness = scene.reflectivity_lookup()
+    rho_spec, rho_diff, roughness, rho_retro = scene.reflectivity_lookup()
     print(f"reflectivity LUT (spec): {rho_spec.tolist()}")
     print(f"reflectivity LUT (diff): {rho_diff.tolist()}")
     print(f"roughness LUT          : {roughness.tolist()}")
+    print(f"retro LUT              : {rho_retro.tolist()}")

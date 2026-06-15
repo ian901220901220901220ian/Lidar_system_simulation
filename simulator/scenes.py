@@ -11,11 +11,10 @@ Organization:
 Coordinates: see scene.py (sensor origin, +Z optical axis, +X right, +Y up).
 FOV is narrow (~10 deg total) so background depth is nearly constant.
 
-Material presets (rho = spec + diff, is_hr threshold 0.7):
-  HR_SIGN  rho=0.95 low roughness -> strong specular glare
-  HR_CONE  rho=0.90
+Material presets (is_hr when albedo>0.7 OR rho_retro>0):
+  HR_SIGN / HR_CONE / RETRO : dielectric specular (F0~0.04) + retro channel (rho_retro>0) -> glare
   MEDIUM   rho=0.40 (diffuse objects like a person pole)
-  WALL     rho=0.50 (background)
+  WALL     rho=0.50 (background, pure diffuse)
 
 Main detection objects are sized by target pixel width (U-net training wants
 ~20-40px); fine resolution features (S5 stripes) keep physical sizes.
@@ -26,15 +25,20 @@ import numpy as np
 from .scene import Scene, Background, ObjectType, make_box, make_cylinder, make_plane
 
 # --- material presets (expanded as make_* kwargs) ---
-HR_SIGN = dict(rho_specular=0.60, rho_diffuse=0.35, roughness=0.08)   # rho 0.95
-HR_CONE = dict(rho_specular=0.55, rho_diffuse=0.35, roughness=0.10)   # rho 0.90
-MEDIUM = dict(rho_specular=0.05, rho_diffuse=0.35, roughness=0.40)    # rho 0.40
-WALL = dict(rho_specular=0.0, rho_diffuse=0.50, roughness=0.50)       # rho 0.50
+# Retro signs/plates are now modeled with a DIELECTRIC specular (F0~0.04, a faint sheen) PLUS a
+# dedicated retro channel (rho_retro). rho_retro starts ~= each material's OLD specular peak term
+# at theta=0 ( D0*F0/4 = F0/(4*pi*m^2) ), so glare strength is continuous across the rewrite while
+# reflecting sheeting-grade differences; to be re-calibrated so the sign saturates the SPAD at the
+# reference distance. is_hr stays True via rho_retro>0 even though albedo (spec+diff) is now <0.7.
+HR_SIGN = dict(rho_specular=0.04, rho_diffuse=0.35, roughness=0.08, rho_retro=8.0)    # was rho 0.95 (peak ~7.5)
+HR_CONE = dict(rho_specular=0.04, rho_diffuse=0.35, roughness=0.10, rho_retro=4.5)    # was rho 0.90 (peak ~4.4)
+MEDIUM = dict(rho_specular=0.05, rho_diffuse=0.35, roughness=0.40)    # rho 0.40 (non-retro)
+WALL = dict(rho_specular=0.0, rho_diffuse=0.50, roughness=0.50)       # rho 0.50 (pure diffuse wall)
 
 # automotive-flavored library materials (the glare sources are the retroreflective ones)
-RETRO = dict(rho_specular=0.70, rho_diffuse=0.25, roughness=0.05)     # rho 0.95 retroreflector (plate/sign sheeting): strong near-normal glare
-PERSON = dict(rho_specular=0.05, rho_diffuse=0.30, roughness=0.50)    # rho 0.35 clothing (diffuse)
-POLE = dict(rho_specular=0.10, rho_diffuse=0.20, roughness=0.30)      # rho 0.30 metal pole/post
+RETRO = dict(rho_specular=0.04, rho_diffuse=0.25, roughness=0.05, rho_retro=22.0)     # highest-grade sheeting (was rho 0.95, peak ~22)
+PERSON = dict(rho_specular=0.05, rho_diffuse=0.30, roughness=0.50)    # rho 0.35 clothing (diffuse, non-retro)
+POLE = dict(rho_specular=0.10, rho_diffuse=0.20, roughness=0.30)      # rho 0.30 metal pole/post (non-retro)
 
 # --- sweep ranges (CLAUDE.md 7) ---
 S4_AMBIENT_KCPS = [100.0, 300.0, 1000.0, 3000.0, 10000.0, 30000.0, 100000.0]
@@ -98,11 +102,10 @@ def s3_multi_object(config) -> Scene:
       id3: 12m HR reflective sign (plane, rho=0.90)
     Placed at different x to avoid occlusion; all within their FOV half-width.
 
-    NOTE: id3 is a PLANE facing the sensor (was a cylinder). A retroreflective traffic
-    target returns light toward the source; the Cook-Torrance specular here is a mirror
-    that only glares near surface-normal, so a cylinder (mostly tilted) produced almost no
-    glare at 12m (spec ~28 vs the flat sign's ~2400). A flat facing plate is the right
-    stand-in for a retroreflective target until a dedicated retro-BRDF is added.
+    NOTE: id3 is a PLANE facing the sensor (was a cylinder). With the dedicated retro channel,
+    a retroreflector returns light toward the source over a ~40deg entrance cone; a cylinder's
+    curved surface mostly exceeds that cutoff (only a thin central strip is within beta_max), so
+    a flat facing plate still gives a far cleaner, stronger HR glare target than a cylinder.
     """
     sc = Scene(name="s3_multi_object", background=_background(config))
     # HR sign at 5m, ~30px; placed left (within 5m FOV half-width)
