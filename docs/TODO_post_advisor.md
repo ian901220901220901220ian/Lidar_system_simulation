@@ -11,9 +11,10 @@
 **結論**:要搞清楚 veiling 的物理成因。它**很可能是那篇 UDF(Xie 2025)自己系統的問題**所造成,因為**我們的系統沒有觀察到這個現象**。不知道成因就不要硬加。
 
 **TODO**
-- [ ] 查 Xie 2025 對 veiling 的物理推導 / 量測條件,確認它是「普遍 SPAD 物理」還是「該系統特有 artifact」。
-- [ ] 對照我們的 forward model:目前 veiling 是**手動注入的第三層**(`spad_model.py`,HR halo 外緣 4px 環帶 + range-anomalous 鬼影,見 STATUS §5),**非從第一性原理導出**。
-- [ ] 若無法從我們系統的物理導出 → **移除 veiling 層**(連同 `is_veil_affected` GT、`tools/show_veil.py` 等),重跑 benchmark + 重生所有結果圖。
+- [x] 查 Xie 2025 對 veiling 的物理推導 / 量測條件 → 判定為「手動注入、無法從我們 trigger-probability+optics 第一性原理導出」。
+- [x] 對照 forward model:確認 veiling 是手動第三層,與 digital-twin 主張衝突。
+- [x] **移除 veiling 層**(2026-06-15,commit `ecd4acd`):`spad_model.py` veil 注入、`is_veil_affected` GT、`config.py` veil_* keys、`tools/show_veil.py`/`compare_veil_beam.py` 全刪;新增 `tools/verify_veiling_removed.py` 做 before/after 檢查。
+- [ ] ⏳ **重跑 benchmark + 重生結果圖**(待 optics 重校後一起做,見下「校正債」)。
 
 **我的想法**
 - 這點最關鍵,是**科學誠信**問題,而且和我們報告自己的「Why a digital twin」主張直接衝突 —— 我們才剛說「不要把假設烤進模擬器,否則沒意義」,但 veiling 正是手動烤進去的一層。pile-up / blooming 我們能從 trigger-probability + 光學導出,veiling 不行。
@@ -21,6 +22,28 @@
 - **作法建議**:先做「有/無 veiling」兩版 benchmark 對照,量化它到底撐起多少 B3 優勢,再決定。這也直接回應記憶裡的 `sim-tuning attack 風險`。
 
 **影響範圍**:`simulator/spad_model.py`、`ground_truth.py`、benchmark.csv、**所有結果圖與報告數字**、報告 blooming/veiling 那頁。
+
+---
+
+## 1b. 🔴 Optics 重校債(NEW,2026-06-15)—— dataset/benchmark 重生的前置阻塞
+
+**背景**:同一批工作裡也修了反射模型(monostatic 物理正確化 + 新 retro channel,commit `3461ee3`):
+Fresnel→F0 常數、Smith G→Beckmann、**Lambertian 補 1/π**、反光標誌改用獨立 retro 增益(F0≈0.04 + `rho_retro`≈8)取代「低 m 鏡面假裝 retro」。`validate_optics()` 全斷言 PASS(含頭號斷言:θ=10° retro 仍 glare、specular 已死)。
+
+**問題**:1/π 讓**純漫射背景牆變暗約 π 倍**,但 `optics_constant` 數值依當時約定**沒動** → 28m 牆 count(~75)貼著 ambient floor → **4 個物理驗證測試從 60 全過變 fail**:
+`test_b1_strongest::test_flat_scene_central_quantization_limited`(RMSE 0.231>0.20)、
+`test_b2_oscfar::test_flat_scene_central_detected_and_accurate`(cov 0.82<0.95)、
+`test_spad_model::test_lambertian_walk_in_literature_range`(28m walk 7.98cm)、
+`test_spad_model::test_pileup_walk_grows_with_proximity`(near<far 反轉)。
+**這不是 bug,是預告的校正債。**
+
+**TODO**(順序固定,**dataset 生成必須排在這之後**)
+- [ ] 重校 `OPTICS_CONFIG['optics_constant']`(×~π)讓背景牆恢復亮度 → 上述 4 測試回綠(用 `tools/calibrate_optics.py`)。
+- [ ] 校 `scenes.py` 各 retro 材質 `rho_retro`,讓反光標誌在參考距離剛好觸發 SPAD 飽和(分級可給不同值)。
+- [ ] 重跑 `pytest tests/ -q`(目標 60 passed)→ 重跑 benchmark(`runner --all`)+ 重生報告圖 → 同時結掉 #1 的「重跑 benchmark」尾巴。
+- [ ] **之後才**重生 dataset(retro/牆亮度都會進 7000 張)。
+
+**影響範圍**:`config.py`(optics_constant)、`scenes.py`(rho_retro)、benchmark.csv、所有結果圖、dataset。
 
 ---
 

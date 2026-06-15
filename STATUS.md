@@ -4,7 +4,8 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-06-10** — **報告 PPT v2 產出**(`tools/build_report_pptx.py` → `results/report/SPAD_LiDAR_Report_v2.pptx`,44 頁,套交大 NYCU 公版 `template.pptx`;新工具 `tools/make_equations.py`、`tools/make_scene_montage.py`;`report_stage1_figures.py` 定位圖 latency 修正);**B4 loss 更正 = 純 masked L1 初版**(非 GLARE_W=40;加權版在正常區亂抓被否決,2026-06-08 使用者確認,STATUS/CLAUDE/記憶已同步);**與教授討論後 8 點 TODO → `docs/TODO_post_advisor.md`**(canonical TODO 清單);新增 `/checkpoint`+`/resume` skills(`.claude/skills/`)。報告輸出在 `results/`(gitignored,由 tools 重生)。**2026-06-07** — latency 改 pipeline-latency 模型(OURS 0.91μs≈B1);S5 d_min(R) sweep 加密每 1m + 每演算法 depth-resolution 圖;**全報告圖套統一 publication style(`evaluation.plots.set_paper_style`)並全部重生**(benchmark 18 圖 + S5×2 + S4 + Stage-1×8)。**2026-06-05** — **B4 正式訓練完成並裝機重生 benchmark**(residual + **純 masked L1**;`--glare_weight` 預設 0.0)。Colab 訓出兩版,經 `tools/compare_b4_versions.py` 比對:**選保守的初版 A `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷)而非加權 B 版 `b4_unet_v2.pt`(recall 更高但會污染乾淨像素,S3 乾淨 RMSE 飆 1.19m)。**裝機是純 masked L1 初版;加權版在正常區亂抓→否決**(2026-06-08 使用者確認)。`benchmark.csv` + `REPORT.md` + 18 圖已用 A 版重生。早先:dataset 正式 7000 張(5000/1000/1000);`colab/`(凍結)+ `colab_v2/`(weighted)訓練包;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`。**60 pytest 全過**。
+> 最後更新:**2026-06-15** — **(A) 移除 veiling 層**(TODO #1,commit `ecd4acd`):veiling 是手動注入、無法從 trigger-probability+optics 第一性原理導出 → 連同 `is_veil_affected` GT、`config.py` veil_* keys、`tools/show_veil.py`/`compare_veil_beam.py` 全移除;新增 `tools/verify_veiling_removed.py`。pile-up+blooming(可導出)保留。**(B) 反射模型物理正確化 + 新 retro channel**(commit `3461ee3`):monostatic Fresnel→F0、Smith G→Beckmann、**Lambertian 補 1/π**、反光標誌改獨立 `rho_retro` 增益(F0≈0.04)取代「低 m 鏡面假 retro」;`reflectivity_lookup()`→4-tuple、`is_hr` 保留 retro;新增 `validate_optics()`(全斷言 PASS,含頭號斷言 θ=10° retro 仍 glare/specular 已死)。**⚠️ 校正債(阻塞 dataset/benchmark 重生)**:1/π 讓純漫射背景牆暗 ~π 倍、`optics_constant` 暫未動 → **4 物理測試 fail**(S1 flat B1/B2、SPAD walk;60→56 passed)。**下一步必須先重校 `optics_constant`(×~π)+ `rho_retro`,再重跑測試/benchmark,最後才生 dataset**(見 `docs/TODO_post_advisor.md` §1b)。
+> 之前更新:**2026-06-10** — **報告 PPT v2 產出**(`tools/build_report_pptx.py` → `results/report/SPAD_LiDAR_Report_v2.pptx`,44 頁,套交大 NYCU 公版 `template.pptx`;新工具 `tools/make_equations.py`、`tools/make_scene_montage.py`;`report_stage1_figures.py` 定位圖 latency 修正);**B4 loss 更正 = 純 masked L1 初版**(非 GLARE_W=40;加權版在正常區亂抓被否決,2026-06-08 使用者確認,STATUS/CLAUDE/記憶已同步);**與教授討論後 8 點 TODO → `docs/TODO_post_advisor.md`**(canonical TODO 清單);新增 `/checkpoint`+`/resume` skills(`.claude/skills/`)。報告輸出在 `results/`(gitignored,由 tools 重生)。**2026-06-07** — latency 改 pipeline-latency 模型(OURS 0.91μs≈B1);S5 d_min(R) sweep 加密每 1m + 每演算法 depth-resolution 圖;**全報告圖套統一 publication style(`evaluation.plots.set_paper_style`)並全部重生**(benchmark 18 圖 + S5×2 + S4 + Stage-1×8)。**2026-06-05** — **B4 正式訓練完成並裝機重生 benchmark**(residual + **純 masked L1**;`--glare_weight` 預設 0.0)。Colab 訓出兩版,經 `tools/compare_b4_versions.py` 比對:**選保守的初版 A `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷)而非加權 B 版 `b4_unet_v2.pt`(recall 更高但會污染乾淨像素,S3 乾淨 RMSE 飆 1.19m)。**裝機是純 masked L1 初版;加權版在正常區亂抓→否決**(2026-06-08 使用者確認)。`benchmark.csv` + `REPORT.md` + 18 圖已用 A 版重生。早先:dataset 正式 7000 張(5000/1000/1000);`colab/`(凍結)+ `colab_v2/`(weighted)訓練包;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`。**60 pytest 全過**。
 > ⚠️ 報告敘事待更新:新 B4 在 depth_rmse 上 **S2/S3/S6 反而贏過 B3**(ghost 極少、乾淨像素零損傷),但 background_recall 仍低於 B3。天花板已非「B3 完勝」→ 變成 **B3(recall 最高)vs B4(RMSE/ghost 最佳)各擅勝場**。見 §1 與選項2 破口。
 
 ---
@@ -58,8 +59,8 @@
 H/W 128, T 80, bin 2.5ns(0.375m/bin), max_range 30m, FOV 10°, bg 28m。
 **beam_uniform=True**(雷射均勻,取代高斯)。**pdp 0.01**, fill 0.3, dead 20ns。**ambient 3000**(floor~75/bin、28m SNR~6)。
 psf_sigma_x 1.5(energy-shell), **bloom_threshold 30**(現只當寬度分層,gate 改 HR 材質,見 §5)。
-**veiling**: frac 0.02 / guard 5 / band 4 / dpp 1.6 / jitter 6 / σx 4 + **只灑背景**(ring & peak<bloom_thr)。
-OPTICS: optics_constant 0.01, **specular_scale 1.0**。
+**veiling**: ❌ 已移除(2026-06-15)。
+OPTICS: optics_constant 0.01(**⚠️ 待 ×~π 重校**,1/π 修正後背景牆過暗), **specular_scale 1.0**。**retro channel**: retro_alpha0 0.3° / beta_max 40° / baseline 0(coaxial)。反光標誌 F0≈0.04 + rho_retro≈8(**待校到參考距離飽和**)。
 OURS: **K_sig 2.5**, **i_sat_shifts [3,4,5]**, **zone 4/20**, cm_size 5, delta_T 2, noise_floor=ambient count(75)。
 B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters 100, K=4。
 
@@ -77,10 +78,10 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 ---
 
 ## 5. Forward model 眩光分層（`spad_model.py`）
-**只有 HR 物體(rho>0.7)是 bloom/veil 源**(`hr_pixel_mask`)。三層:
+**只有 HR 物體(rho>0.7)是 bloom 源**(`hr_pixel_mask`)。**剩兩層(2026-06-15 移除 veiling)**:
 1. **Blooming**:HR 源同深度橫向暈開(energy-shell 亮源更廣),~6px halo。
-2. **Veiling**(Xie 2025):HR halo **外緣 4px 環帶**(形態學 x-only dilation,內側 5px 免疫→OURS 照常撈背景),每像素疊 range-anomalous 鬼影(延遲∝離邊距+jitter→深度散 5–18m)。**只灑背景像素**(不污染鄰近正常物體;2026-06-04 修)。GT 標籤 `is_veil_affected`。出圖 `tools/show_veil.py`、`tools/compare_veil_beam.py`。
-3. **Range anomaly**:靠 pile-up walk。
+2. **Range anomaly**:靠 pile-up walk。
+- ❌ **Veiling 層已移除**(TODO #1,commit `ecd4acd`):原本是 HR halo 外緣 4px 環帶 + range-anomalous 鬼影,**手動注入、無法從第一性原理導出** → 與 digital-twin 主張衝突而移除。`is_veil_affected` GT、`config.py` veil_* keys、`tools/show_veil.py`/`compare_veil_beam.py` 一併刪;before/after 檢查見新 `tools/verify_veiling_removed.py`。⚠️ 影響:B3(UDF)原靠撈 veil 鬼影佔便宜,移除後 B3 眩光優勢應縮小、對 OURS 可能更有利 → **benchmark 數字待重跑**(與 optics 重校一起,見 §9)。
 
 ---
 
@@ -105,7 +106,8 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 ---
 
 ## 8. 已知問題 / 待修
-1. ✅ veiling-on-pillar(已修:veil 只灑背景)。✅ S3 遠 HR 不 bloom(已修:錐→平板)。✅ bloom gate 改 HR 材質。
+1. ✅ **veiling 層整個移除**(2026-06-15,TODO #1;非物理 → 砍)。✅ S3 遠 HR 不 bloom(已修:錐→平板)。✅ bloom gate 改 HR 材質。
+   🔴 **NEW 校正債(阻塞 dataset/benchmark)**:optics 1/π 修正後背景牆暗 ~π 倍、`optics_constant` 未動 → 4 測試 fail(60→56)。**必須先重校 optics_constant ×~π + rho_retro,再重跑測試/benchmark/dataset**。詳見 `docs/TODO_post_advisor.md` §1b。
 2. ✅ **B4 正式訓練完成**:residual + 純 masked L1,初版 A 裝機、benchmark 重生(見 §1;加權版亂抓被否決)。
 3. **OURS↔天花板差距**(S2:OURS 1.39 vs B3 0.20 / B4 0.147):非「OURS 接近天花板」;待決定強化 OURS or 接受 B3/B4=ceiling。
    **新破口**:B4 在 S2/S3/S6 depth_rmse 贏 B3 → 報告不能再寫「B3 是唯一天花板」,要改成 B3(recall)vs B4(RMSE/ghost)各擅勝場。
@@ -119,7 +121,8 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 > **canonical TODO 清單 = `docs/TODO_post_advisor.md`**(與教授討論後 8 點,含 🔴🟡🟢 優先序與執行順序)。下面只留里程碑/已結案項。
 1. ✅ **B4 正式訓練 + 裝機 + 重生 benchmark 完成**(2026-06-05,純 masked L1 初版 `b4_unet.pt`)。
 2. ✅ **報告 PPT v2 完成**(2026-06-10,`SPAD_LiDAR_Report_v2.pptx`);天花板定調已改寫成 B3(recall)vs B4(RMSE/ghost);latency 已一致化(pipeline-latency,OURS 0.91μs)。
-3. **接下來照 `docs/TODO_post_advisor.md` 執行**:#1 veiling 查物理/決定移除(🔴 先做,會改數字)→ #2 hardware-friendly 改名 + #8 砍 S6 sweep(順手)→ #3 BRDF 圖 / #6 擬真硬體場景(需硬體規格)→ #4 raycaster roll + dataset 重生 → #5 radar 圖 / #7 報告重構+U-Net 架構圖。
+3. **接下來照 `docs/TODO_post_advisor.md` 執行**:✅ #1 veiling 已移除 → 🔴 **#1b optics 重校(optics_constant ×~π + rho_retro)→ 測試回綠 → 重跑 benchmark → 才生 dataset**(當前最高優先,阻塞其他)→ #2 hardware-friendly 改名 + #8 砍 S6 sweep(順手)→ #3 BRDF 圖 / #6 擬真硬體場景(需硬體規格)→ #4 raycaster roll + dataset 重生 → #5 radar 圖 / #7 報告重構+U-Net 架構圖。
+   ⚠️ **使用者原以為「下一步=生 dataset」,實際必須先做 #1b 重校**,否則把過暗的牆+未校 retro 烤進 7000 張。
 4. ❌ **S6 ΔR_min sweep 已取消**(教授 #8:深度解析度 = c·bin_width/2 由 TDC 決定、與演算法無關,sweep 無資訊量;S6 單一代表場景保留)。
 5. **rotation geometry → 見 TODO #4**(只做 roll 平面內旋轉,不做 tilt);REPORT.md §3 散文舊數字更新仍待辦。
 
