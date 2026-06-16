@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 config.py - Global parameters for the LiDAR glare-detection / multi-echo simulation.
 
@@ -76,23 +76,9 @@ SYSTEM_CONFIG = {
     'psf_sigma_x_px': 1.5,       # horizontal blooming PSF sigma (pixels); line-scan spreads mainly in x
     'psf_sigma_y_px': 0.0,       # vertical (rows are independent in line-scan, hence 0)
     'bloom_threshold_photons': 30.0,  # intensity-gated blooming: only pixels with peak signal > this (photons/pulse) bloom. Blooming = high-intensity lens imperfection, so weak echoes (clean bg ~7.5-10) must NOT spread spurious echoes. Set to 30 (~half the 25m HR signal-peak ~62 at specular_scale=0.3) so even far HR objects still bloom. 0 = legacy uniform blur. See tools/probe (signal-domain analysis)
-    # Veiling layer (Xie 2025, Applied Sciences, 2.2.1): a WIDE, FAINT near-ToF haze that
-    # the brightest sources cast onto edge/background neighbors (target+background edge
-    # mixing). Distinct from blooming (a narrower, brighter geometric halo): veiling is
-    # much wider and much dimmer, and lands at the bright SOURCE's near ToF -> a low-
-    # intensity spurious near echo on background pixels around an HR object. Modeled in the
-    # forward model (histogram), so ALL algorithms see it (fair). OURS rejects it implicitly
-    # via cond_B (2nd peak must exceed K_sig*noise); B3 rejects it explicitly via its
-    # intensity threshold; B1/B2 have no defense. 0 disables the layer.
-    'veil_fraction': 0.02,       # fraction of the bright source's energy cast as veil (1-3% typical -> faint)
-    'veil_sigma_x_px': 4.0,      # veil weight-falloff sigma (px) WITHIN the veil band (see veil_inner_guard_px / veil_band_px). Shapes how the veil amplitude decays across the thin band; it no longer sets the band WIDTH (the guard/band params do).
-    'veil_inner_guard_px': 5,    # veil starts this many px OUTSIDE the bright-source BOUNDARY: the inner 5 px (HR-adjacent blooming halo) stay veil-free -> only 2 echoes there (background + near bloom-ghost) -> OURS recovers the 28m background normally (recall preserved). With band=4 the ring is at edge+6..+9, so its innermost px overlaps the outermost blooming (1 inside) and the other 3 px sit beyond it (3 outside).
-    'veil_band_px': 4,           # veil band WIDTH (px): veil lands at lateral offset dx in [guard, guard+band) = [6,10). 4 px wide, positioned "1 inside + 3 outside" the blooming edge: the innermost px overlaps the outermost blooming -> 3 echoes (bg+bloom+veil, the hard case); the outer 3 px sit beyond blooming -> 2 echoes (bg+veil). So ~3/4 = 75% of veil pixels are cleanly removable by B3 (geometric), which is OURS's deliberate blind spot.
-    'veil_delay_per_px': 1.6,    # veil forward DELAY per pixel of lateral offset from the bright source (bins/px). Veiling stray light that reaches a FARTHER pixel took a LONGER detour -> LATER arrival -> FARTHER apparent range. Coupling delay to lateral distance makes the veil a sloping CURTAIN of ghost points whose depth varies from the object depth (at its edge) toward the background (far out) - true range-anomalous GHOST points (UDF 2.2), NOT a clean plane at the object depth. Distinct from blooming (same-depth halo). 0 = no temporal scatter (veil collapses onto the object depth).
-    'veil_jitter_bins': 6.0,     # per-pixel RANDOM extra forward delay (half-normal sigma, bins). Multi-path detours have random extra length, so each pixel's ghost lands at its own random extra delay -> the curtain becomes a SCATTERED ghost cloud reaching toward the background, not a smooth deterministic ramp. Forward-only (light only delayed). 0 = no jitter (smooth curtain).
 
     # --- Ambient ---
-    'ambient_kcps': 3000.0,      # ambient trigger rate (kcps), shared noise floor. Reverted 1640->3000 to match the spec's clean, defensible value (1640 was a fudge tuned for wall SNR=8). At pdp=0.01 this gives floor ~75 counts/bin and 28m wall SNR ~6 (still positive/usable). NOTE: treated as already-detected rate (not x PDP) - known model simplification.
+    'ambient_kcps': 4200.0,      # ambient trigger rate (kcps), shared noise floor. CALIBRATED so the 28m Lambertian wall has contrast SNR = signal/floor = 4 (floor ~99 counts/bin, wall peak signal ~390). Recalibrated 3000->4200 after the optics 1/pi fix + optics_constant retune (the criterion is SNR=4 at the 28m wall, per 2026-06-15). NOTE: treated as already-detected rate (not x PDP) - known model simplification.
 
     # --- Scene ---
     'background_z_m': 28.0,      # default background wall distance (m). Near max_range (30m) to use all 80 bins (15m only used half)
@@ -139,6 +125,7 @@ ALGORITHM_CONFIG = {
         # open_radius_px) blob. So thin blooming halos + scattered veil/anomaly ghosts ->
         # recovered to background; solid HR targets -> kept.
         'plane_front_tol_m': 1.0,   # how much nearer than the plane counts as off-plane (m); > pile-up walk so background noise is not flagged
+        'recover_bg_frac': 0.85,    # Step-3 recovery gate: only recover a near return to the background plane if its on-plane (background) echo is >= this fraction of the typical fully-visible wall brightness. A genuine glare ghost sits in front of the FULLY visible wall (bg echo ~ full brightness); a solid object's edge only exposes a faint sub-pixel SLIVER of background -> weak bg echo -> NOT recovered (so we never push a real foreground surface onto the wall). Distinguishes ghost-over-wall from object-edge mixed pixels.
         'obj_keep_ratio': 0.6,      # keep off-plane pixels brighter than this x max intensity as real-object cores
         'open_radius_px': 2,        # morphological opening radius (px) to drop thin halo fringes / scattered ghosts from the object mask
     },
@@ -166,9 +153,25 @@ ALGORITHM_CONFIG = {
 #   geometric_term = peak_photons * beam_weight * (R_ref / R)^2   (LiDAR 1/R^2 falloff)
 OPTICS_CONFIG = {
     'specular_shininess': 50.0,   # legacy Phong exponent (now superseded by Cook-Torrance roughness)
-    'optics_constant': 0.01,      # overall optical calibration C_opt. Calibrated (6.2) with background 28m as the main Lambertian reference: 28m walk ~-3cm (Tontini 1-3cm), peak >> ambient -> reliable frame-wide; near HR heavily saturated -> strong glare (real 1/R^2 dynamic range). See tools/calibrate_optics.py
+    'optics_constant': 0.047,     # overall optical calibration C_opt. Calibrated (6.2) with background 28m as the main Lambertian reference: 28m walk ~+2.9cm (Tontini 1-3cm); pile-up walk grows toward near range (10m ~-12cm). Retuned 0.01->0.047 after the Lambertian 1/pi fix (which dimmed the diffuse wall ~pi x); this restores the wall signal level. See tools/calibrate_optics.py
     'specular_scale': 1.0,        # scales ONLY the specular (reflected) term; affects HR objects / blooming halo, NOT the diffuse background wall (rho_spec=0) -> wall SNR stays ~8 regardless. Raised 0.3->1.0 (= full Cook-Torrance specular, no artificial knockdown) so the near HR blooming-halo ghost is bright enough to clear the distance-adaptive cond_A near-zone threshold N>>3 (i_sat_shifts=[3,4,5]); near HR re-saturates, which is physically realistic for retroreflectors. Tuned via tools/sweep_specular_isat.py: 1.0 = best mean depth_rmse + near-best recall over the glare scenes, over-recovery=0 (higher degrades S2 rmse for negligible recall gain).
     'reference_distance_m': 1.0,  # reference distance R_ref (m) for the 1/R^2 term
+    # --- Retroreflector channel (retro-BRDF; replaces "low-m specular as fake retro") ---
+    # A retroreflector returns light toward the SOURCE, so in a monostatic LiDAR it stays
+    # bright over a wide entrance-angle cone (NOT a narrow mirror lobe). Modeled as a separate
+    # channel: retro_recv = rho_retro * f_obs(alpha) * f_ent(beta) * geometric_term, sharing the
+    # SAME 1/R^2 geometric term (its "doesn't fade with range" comes from the gain in rho_retro,
+    # not from dropping 1/R^2).
+    'retro_alpha0_deg': 0.3,      # observation-angle half-width (deg): retro return falls off as the
+                                  #   transceiver baseline opens the angle alpha between illum & view. f_obs=exp(-(alpha/alpha0)^2).
+    'retro_beta_max_deg': 40.0,   # entrance-angle (beta) cutoff (deg): retro sheeting keeps returning up to ~this tilt, then drops.
+    'retro_baseline_m': 0.0,      # transmit/receive baseline (m). Coaxial => 0 => alpha=0 => f_obs=1.
+    'retro_scale': 0.11,          # global retro de-rating. Our system is slightly NON-coaxial, but we
+                                  #   keep the fast coaxial approximation (baseline=0 -> f_obs=1) and fold the
+                                  #   real observation-angle loss into this constant instead. 0.11 brings the
+                                  #   face-on HR retro share from ~93% down to ~60% of the returned photons
+                                  #   (diffuse+specular+retro). Scales ONLY retro; does not affect the fraction's
+                                  #   dependence on optics_constant (which cancels in the ratio).
 }
 
 

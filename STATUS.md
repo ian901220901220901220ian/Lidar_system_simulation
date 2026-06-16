@@ -4,7 +4,8 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-06-16** — **dataset 正式重生 7703 張**(12 類:新增 **T11** normal前+HR後、T7-9 加 **roll**;新 forward model 無 veiling+retro+背景重校;舊 9.6GB data/ 已刪)。**下一步=重訓 B4**(現 checkpoint 是舊資料訓的,stale)。
+> 最後更新:**2026-06-16(下午)** — **B4 已在新 7703 dataset 重訓裝機**(residual + 純 masked L1,Colab T4;`b4_unet.pt` 換新、舊 stale 備份為 `b4_unet_stale_veiling.pt`)→ **benchmark + 24 圖 + REPORT.md 全部用新 B4 重生**(§1)。新 B4 健康:ghost 暴降(S2 1376→233)、**mIoU 在 S3/S5/S6 全部最佳**;但 background_recall 仍低於 B3(保守撈回)。新增 **U-Net 架構圖** `tools/show_unet_architecture.py`(黑白論文版)+ **論文知識庫** `docs/PAPER_KNOWLEDGE_BASE.md`(餵 Claude chat 寫論文用,含全結果)。colab/ colab_v2/ config 已同步(ambient 4200)。**下一步=跑 data_preview/ 120 張全面評估**。
+> 之前更新:**2026-06-16(上午)** — **dataset 正式重生 7703 張**(12 類:新增 **T11** normal前+HR後、T7-9 加 **roll**;新 forward model 無 veiling+retro+背景重校;舊 9.6GB data/ 已刪)。
 > 之前更新:**2026-06-15(下午)** — **S3 右物改 HR 圓柱**(retro 讓曲面中央帶炫光)、**S5 benchmark 改成 4 個旋轉角度評分**(rot 0/30/60/90,roll 加在 PLANE/DISK 的 raycaster,`s5_rot{0,30,60,90}` 各一列+一張 depthmap)、**B3 優化**(修 echo_thr 噪聲底洩漏 + 加 `recover_bg_frac=0.85` 撈回閘門)→ **B3 在 depth_rmse 與 mIoU 處處 ≥ OURS**(見 §1)。新工具 `tools/show_roll_effect.py`、`show_cylinder_optics.py`、`show_optics_channels.py`。**60 pytest 全過**。
 > 之前更新:**2026-06-15(上午)** — **(A) 移除 veiling 層**(TODO #1,commit `ecd4acd`):veiling 是手動注入、無法從 trigger-probability+optics 第一性原理導出 → 連同 `is_veil_affected` GT、`config.py` veil_* keys、`tools/show_veil.py`/`compare_veil_beam.py` 全移除;新增 `tools/verify_veiling_removed.py`。pile-up+blooming(可導出)保留。**(B) 反射模型物理正確化 + 新 retro channel**(commit `3461ee3`):monostatic Fresnel→F0、Smith G→Beckmann、**Lambertian 補 1/π**、反光標誌改獨立 `rho_retro` 增益(F0≈0.04)取代「低 m 鏡面假 retro」;`reflectivity_lookup()`→4-tuple、`is_hr` 保留 retro;新增 `validate_optics()`(全斷言 PASS,含頭號斷言 θ=10° retro 仍 glare/specular 已死)。**⚠️ 校正債(阻塞 dataset/benchmark 重生)**:1/π 讓純漫射背景牆暗 ~π 倍、`optics_constant` 暫未動 → **4 物理測試 fail**(S1 flat B1/B2、SPAD walk;60→56 passed)。**下一步必須先重校 `optics_constant`(×~π)+ `rho_retro`,再重跑測試/benchmark,最後才生 dataset**(見 `docs/TODO_post_advisor.md` §1b)。
 > 之前更新:**2026-06-10** — **報告 PPT v2 產出**(`tools/build_report_pptx.py` → `results/report/SPAD_LiDAR_Report_v2.pptx`,44 頁,套交大 NYCU 公版 `template.pptx`;新工具 `tools/make_equations.py`、`tools/make_scene_montage.py`;`report_stage1_figures.py` 定位圖 latency 修正);**B4 loss 更正 = 純 masked L1 初版**(非 GLARE_W=40;加權版在正常區亂抓被否決,2026-06-08 使用者確認,STATUS/CLAUDE/記憶已同步);**與教授討論後 8 點 TODO → `docs/TODO_post_advisor.md`**(canonical TODO 清單);新增 `/checkpoint`+`/resume` skills(`.claude/skills/`)。報告輸出在 `results/`(gitignored,由 tools 重生)。**2026-06-07** — latency 改 pipeline-latency 模型(OURS 0.91μs≈B1);S5 d_min(R) sweep 加密每 1m + 每演算法 depth-resolution 圖;**全報告圖套統一 publication style(`evaluation.plots.set_paper_style`)並全部重生**(benchmark 18 圖 + S5×2 + S4 + Stage-1×8)。**2026-06-05** — **B4 正式訓練完成並裝機重生 benchmark**(residual + **純 masked L1**;`--glare_weight` 預設 0.0)。Colab 訓出兩版,經 `tools/compare_b4_versions.py` 比對:**選保守的初版 A `b4_unet.pt`**(只在炫光區動作、乾淨像素零損傷)而非加權 B 版 `b4_unet_v2.pt`(recall 更高但會污染乾淨像素,S3 乾淨 RMSE 飆 1.19m)。**裝機是純 masked L1 初版;加權版在正常區亂抓→否決**(2026-06-08 使用者確認)。`benchmark.csv` + `REPORT.md` + 18 圖已用 A 版重生。早先:dataset 正式 7000 張(5000/1000/1000);`colab/`(凍結)+ `colab_v2/`(weighted)訓練包;Stage1 報告 8 圖 + `docs/REPORT_SLIDES.md`。**60 pytest 全過**。
@@ -15,7 +16,7 @@
 ## 0. 進度總覽
 - **階段一 Simulator：✅** (forward model 全鏈 + HR-gated blooming + retro channel + DISK primitive + 平面內 roll;veiling 已移除)
 - **階段二 Algorithms：✅ 6/6**:`base`+`B1`+`B2 OS-CFAR`+`OURS`+`B3 UDF`+`B4 mini U-Net`(全部進 runner)
-- **階段三 Training：✅**:**12 類**結構化 dataset 生成器 + B4 訓練 pipeline;dataset 正式 **7703 張**(2026-06-16 重生);**B4 裝機 ckpt 已 STALE(舊資料訓的)→ 下一步重訓**
+- **階段三 Training：✅**:**12 類**結構化 dataset 生成器 + B4 訓練 pipeline;dataset 正式 **7703 張**(2026-06-16 重生);**B4 已在新 dataset 重訓裝機(2026-06-16)** → `b4_unet.pt` 換新、舊 stale 備份 `b4_unet_stale_veiling.pt`
 - **階段四 Evaluation：✅** (`metrics`+`runner`+`plots`+`report`+`sweeps`,common-valid 公平比較,5 演算法)
 - 測試:`pytest tests/ -q` → **60 passed**
 
@@ -30,18 +31,20 @@
 
 ---
 
-## 1. 最新 Benchmark（depth_rmse m,common-valid;2026-06-15 重跑:veiling 移除 + 背景重校 + retro + S3 圓柱 + S5 四角度 + B3 修復）
+## 1. 最新 Benchmark（depth_rmse m,common-valid;2026-06-16 重跑:**新 B4 裝機** + veiling 移除 + 背景重校 + retro + S3 圓柱 + S5 四角度 + B3 修復）
 
-| 場景 | B1 | B2 | OURS | B3 | B4(stale) |
+| 場景 | B1 | B2 | OURS | B3 | **B4(new)** |
 |---|---|---|---|---|---|
-| S1 Flat | 0.135 | 0.072 | 0.135 | 0.135 | 0.062 |
-| **S2** Single-HR | 3.31 | 3.29 | **0.203** | 0.203 | 0.26 |
-| **S3** Multi-Obj(右=HR圓柱) | 2.67 | 2.67 | **0.354** | 0.354 | 0.52 |
+| S1 Flat | 0.135 | 0.072 | 0.135 | 0.135 | **0.058** |
+| **S2** Single-HR | 3.31 | 3.29 | **0.203** | 0.203 | **0.154** |
+| **S3** Multi-Obj(右=HR圓柱) | 2.26 | 2.25 | **0.354** | 0.355 | 0.449 |
 | S4 Ambient(=20000) | 10.8 | 10.4 | 10.8 | 10.8 | 15.4 |
-| **S5** Lateral rot0/30/60/90 | 9.2/9.4/6.8/0.29 | 同 | 1.34/2.24/1.50/0.29 | **0.23/0.26/0.28/0.29** | 0.71/1.97/2.54/1.72 |
-| **S6** Range | 3.31 | 3.31 | 1.45 | **0.27** | 0.21 |
+| **S5** Lateral rot0/30/60/90 | 9.2/9.4/6.8/0.29 | 同 | 1.34/2.24/1.50/0.29 | **0.23/0.26/0.28/0.29** | 0.49/0.86/1.46/1.65 |
+| **S6** Range | 3.31 | 3.31 | 1.45 | **0.27** | **0.163** |
 
-**故事(2026-06-15 大翻轉)**:**移除 veiling + 背景重校後 OURS 暴漲成主角**(S2 1.39→0.20、S5 4.5→1.3、S3 1.56→0.35),用 **B1 級延遲**拿到接近天花板精度。**B3 修復後重新坐穩後處理天花板**:修了 echo_thr 噪聲底洩漏 + 加 `recover_bg_frac=0.85` 撈回閘門(只在「鬼影前方是完整可見牆」才撈,不碰前景物體邊緣的微弱背景縫)→ **B3 在 depth_rmse 與 mIoU 處處 ≥ OURS**,有水平炫光的場景(S5 rot0/30/60、S6)**大勝**(~0.23-0.28 vs OURS 1.3-2.2),無炫光/已達地板的(S1/S4/S5 rot90、S2/S3)持平(沒東西可撈→B3=B1=OURS,結構必然)。**S5 角度依存**:blooming 是 x-only,rot 越接近 90°(縫隙轉成垂直)越好解析;rot0(水平縫)最難。**B4 數字不可信**(stale checkpoint,用「含 veiling」舊 forward model 訓練 → off-distribution;要重生 dataset+重訓才公平)。B1≈B2 眩光下整片鬼影。
+**mIoU(higher better,ceiling≈0.97)**:**B4 在 S3(0.940)/S5 全角度(0.857/0.971/0.946/0.947)/S6(0.876)全部最佳**,S2(0.964)幾乎並列 OURS/B3(0.968);S4 由 B2 領先(0.848)。詳見 `docs/PAPER_KNOWLEDGE_BASE.md` §9。
+
+**故事(三軸三贏,2026-06-16 新 B4)**:① **OURS = 即時主角**——移除 veiling + 背景重校後暴漲(S2 1.39→0.20、S5 4.5→1.3、S3 1.56→0.35),用 **B1 級延遲(0.91μs)**拿到接近天花板精度 + 獨家 background recall。② **B3 = 後處理精度天花板**——修 echo_thr 噪聲底洩漏 + `recover_bg_frac=0.85` 撈回閘門 → **depth_rmse 與 background_recall(1.0)最佳**,水平炫光場景(S5 rot0/30/60、S6)大勝;但 ms 級 batch、無即時管線。③ **B4(new) = 最乾淨分割**——residual + 純 masked L1 只動炫光像素 → **ghost 暴降(S2 233、S6 299)→ mIoU 在 S3/S5/S6 全部最佳**。⚠️ **B4 矛盾現象(寫報告要講清楚)**:複雜場景 mIoU 最高但 **depth_rmse / recall 輸 B3**(S3 mIoU 0.94≫0.737 但 rmse 0.449>0.354、recall 0.29<1.0)——mIoU 獎勵「乾淨粗分層 + 少 ghost」(B4 強),rmse/recall 獎勵「精準完整撈背景」(B3 強)。**B4 mIoU 領先是 ghost 抑制,不是「解決 pile-up」**(pile-up walk <0.4m 已被 mIoU tol 0.75m 吸收,對誰都一樣)。B1≈B2 眩光下整片鬼影。
 **Latency 不變**(pipeline-latency 模型):OURS 0.91μs≈B1、B2 13μs(排序)、B3/B4 batch ms 級。
 重生:`python -m evaluation.runner --all` → `python -m evaluation.report --with-plots`(注意 Excel 別開著 csv)。
 
@@ -124,9 +127,10 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 > **canonical TODO 清單 = `docs/TODO_post_advisor.md`**(與教授討論後 8 點,含 🔴🟡🟢 優先序與執行順序)。下面只留里程碑/已結案項。
 1. ✅ **教授 TODO 進度**(2026-06-15/16):#1 veiling 移除、#1b optics 重校(optics_constant 0.047 + ambient 4200 SNR=4 + retro_scale 0.11)、#3 BRDF roughness 圖、#8 S6 sweep 取消;#4 roll 部分(PLANE/DISK roll + S5 四角度 benchmark + dataset T7-9 roll)。額外:S3 右=HR 圓柱、retro channel、**B3 優化到 depth_rmse+mIoU 處處 ≥ OURS**(noise fix + `recover_bg_frac=0.85`)。
 2. ✅ **dataset 重生**(2026-06-16,7703 張、12 類含 T11);benchmark + 24 圖已用新 forward model 重跑。
-3. 🔜 **下一步主線 = 重訓 B4**(現 `b4_unet.pt` 是舊 veiling 資料訓的 → stale、benchmark B4 數字不可信)。新 7703 dataset 重訓(residual + 純 masked L1)→ 裝機 → 重跑 benchmark。⚠️ Colab 要先重整新包(colab/ colab_v2/ 舊凍結);本機 CPU 免上傳但慢。**待使用者決定 Colab vs 本機**。
-4. **剩餘 TODO**(`docs/TODO_post_advisor.md`):#2 hardware-friendly 改名、#5 radar 圖、#6 擬真硬體場景(需硬體規格)、#7 報告重構+U-Net 架構圖;S5 完整 d_min(R,角度) sweep、圓柱 roll(選用)。
-5. ⚠️ **報告敘事待大改**:benchmark 翻轉(OURS 變主角、B3=後處理天花板 ≥ OURS、B4 待重訓);REPORT.md §3 散文舊數字、報告 PPT 都要依新數字重寫。
+3. ✅ **B4 重訓裝機**(2026-06-16,Colab T4;新 7703 dataset、residual + 純 masked L1)→ `b4_unet.pt` 換新、benchmark + 24 圖 + REPORT 全部用新 B4 重生。colab/ colab_v2/ config 已同步 ambient 4200(原 3000 會讓 train/inference echo 門檻不一致)。
+4. 🔜 **下一步 = data_preview/ 120 張全面評估**(12 類各 10,`tools/make_preview_dataset.py` 已生)→ 補各類型平均 mIoU/recall/ghost 的分布級統計(含 T4/T11 眩光遮蔽 + roll)。
+5. **剩餘 TODO**(`docs/TODO_post_advisor.md`):#2 hardware-friendly 改名、#5 radar 圖、#6 擬真硬體場景(需硬體規格)、#7 報告重構(✅ U-Net 架構圖已做 `tools/show_unet_architecture.py`);S5 完整 d_min(R,角度) sweep、圓柱 roll(選用)。
+6. ⚠️ **報告敘事待大改**:三軸三贏(OURS=即時主角、B3=精度/recall 天花板、B4=mIoU/ghost 最佳),含 B4 矛盾現象;**知識庫 `docs/PAPER_KNOWLEDGE_BASE.md` 已整理好餵 Claude chat**。REPORT.md §3 散文舊數字、報告 PPT 都要依新數字重寫。
 
 ---
 

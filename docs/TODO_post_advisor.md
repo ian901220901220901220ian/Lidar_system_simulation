@@ -13,7 +13,8 @@
 - ➕ **額外完成(本 session)**:S3 右物→HR 圓柱、retro channel、**B3 優化(depth_rmse+mIoU 處處 ≥ OURS)**
 - ⏳ **未做**:#2 術語、#5 radar 圖、#6 擬真硬體場景(需硬體規格)、#7 報告重構+U-Net 架構圖
 - ✅ **dataset 已重生**(2026-06-16,**7703 張、12 類**含 T11 + T7-9 roll;新 forward model;舊 9.6GB data/ 已刪;train/val/test=5502/1100/1101)。
-- 🔜 **下一步主線 = 重訓 B4**(現 ckpt 是舊 veiling 資料訓的 → stale、benchmark 數字不可信)。在新 7703 dataset 上重訓(residual + 純 masked L1)→ 裝機 → 重跑 benchmark。⚠️ Colab 要先重整新包(colab/ colab_v2/ 是舊凍結);本機 CPU 免上傳但慢。**待使用者決定 Colab vs 本機**。
+- ✅ **B4 已重訓裝機**(2026-06-16,Colab T4,新 7703 dataset、residual + 純 masked L1)→ benchmark + 24 圖 + REPORT 用新 B4 重生。新 B4 健康:ghost 暴降、**mIoU 在 S3/S5/S6 全部最佳**(recall 仍 < B3)。colab/ colab_v2/ config 已同步 ambient 4200。
+- 🔜 **下一步 = data_preview/ 120 張全面評估**(各類型分布級 mIoU/recall/ghost);#7 U-Net 架構圖 ✅(`tools/show_unet_architecture.py`,黑白論文版);論文知識庫 ✅(`docs/PAPER_KNOWLEDGE_BASE.md`)。
 
 ---
 
