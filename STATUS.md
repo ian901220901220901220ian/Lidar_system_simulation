@@ -13,9 +13,9 @@
 ---
 
 ## 0. 進度總覽
-- **階段一 Simulator：✅** (forward model 全鏈 + HR-gated blooming + veiling 環帶 + DISK primitive)
+- **階段一 Simulator：✅** (forward model 全鏈 + HR-gated blooming + retro channel + DISK primitive + 平面內 roll;veiling 已移除)
 - **階段二 Algorithms：✅ 6/6**:`base`+`B1`+`B2 OS-CFAR`+`OURS`+`B3 UDF`+`B4 mini U-Net`(全部進 runner)
-- **階段三 Training：✅**:11 類結構化 dataset 生成器 + B4 訓練 pipeline;dataset 正式 7000 張、**B4 正式訓練完成(Colab,residual + 純 masked L1)並裝機初版 A**
+- **階段三 Training：✅**:**12 類**結構化 dataset 生成器 + B4 訓練 pipeline;dataset 正式 **7703 張**(2026-06-16 重生);**B4 裝機 ckpt 已 STALE(舊資料訓的)→ 下一步重訓**
 - **階段四 Evaluation：✅** (`metrics`+`runner`+`plots`+`report`+`sweeps`,common-valid 公平比較,5 演算法)
 - 測試:`pytest tests/ -q` → **60 passed**
 
@@ -122,17 +122,16 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 
 ## 9. 下一步(建議序)
 > **canonical TODO 清單 = `docs/TODO_post_advisor.md`**(與教授討論後 8 點,含 🔴🟡🟢 優先序與執行順序)。下面只留里程碑/已結案項。
-1. ✅ **B4 正式訓練 + 裝機 + 重生 benchmark 完成**(2026-06-05,純 masked L1 初版 `b4_unet.pt`)。
-2. ✅ **報告 PPT v2 完成**(2026-06-10,`SPAD_LiDAR_Report_v2.pptx`);天花板定調已改寫成 B3(recall)vs B4(RMSE/ghost);latency 已一致化(pipeline-latency,OURS 0.91μs)。
-3. **接下來照 `docs/TODO_post_advisor.md` 執行**:✅ #1 veiling 已移除 → 🔴 **#1b optics 重校(optics_constant ×~π + rho_retro)→ 測試回綠 → 重跑 benchmark → 才生 dataset**(當前最高優先,阻塞其他)→ #2 hardware-friendly 改名 + #8 砍 S6 sweep(順手)→ #3 BRDF 圖 / #6 擬真硬體場景(需硬體規格)→ #4 raycaster roll + dataset 重生 → #5 radar 圖 / #7 報告重構+U-Net 架構圖。
-   ⚠️ **使用者原以為「下一步=生 dataset」,實際必須先做 #1b 重校**,否則把過暗的牆+未校 retro 烤進 7000 張。
-4. ❌ **S6 ΔR_min sweep 已取消**(教授 #8:深度解析度 = c·bin_width/2 由 TDC 決定、與演算法無關,sweep 無資訊量;S6 單一代表場景保留)。
-5. **rotation geometry → 見 TODO #4**(只做 roll 平面內旋轉,不做 tilt);REPORT.md §3 散文舊數字更新仍待辦。
+1. ✅ **教授 TODO 進度**(2026-06-15/16):#1 veiling 移除、#1b optics 重校(optics_constant 0.047 + ambient 4200 SNR=4 + retro_scale 0.11)、#3 BRDF roughness 圖、#8 S6 sweep 取消;#4 roll 部分(PLANE/DISK roll + S5 四角度 benchmark + dataset T7-9 roll)。額外:S3 右=HR 圓柱、retro channel、**B3 優化到 depth_rmse+mIoU 處處 ≥ OURS**(noise fix + `recover_bg_frac=0.85`)。
+2. ✅ **dataset 重生**(2026-06-16,7703 張、12 類含 T11);benchmark + 24 圖已用新 forward model 重跑。
+3. 🔜 **下一步主線 = 重訓 B4**(現 `b4_unet.pt` 是舊 veiling 資料訓的 → stale、benchmark B4 數字不可信)。新 7703 dataset 重訓(residual + 純 masked L1)→ 裝機 → 重跑 benchmark。⚠️ Colab 要先重整新包(colab/ colab_v2/ 舊凍結);本機 CPU 免上傳但慢。**待使用者決定 Colab vs 本機**。
+4. **剩餘 TODO**(`docs/TODO_post_advisor.md`):#2 hardware-friendly 改名、#5 radar 圖、#6 擬真硬體場景(需硬體規格)、#7 報告重構+U-Net 架構圖;S5 完整 d_min(R,角度) sweep、圓柱 roll(選用)。
+5. ⚠️ **報告敘事待大改**:benchmark 翻轉(OURS 變主角、B3=後處理天花板 ≥ OURS、B4 待重訓);REPORT.md §3 散文舊數字、報告 PPT 都要依新數字重寫。
 
 ---
 
 ## 10. 檔案
-**simulator/**:scene(+DISK/make_disk)、geometry(raycast+DISK intersect+unproject/plane_range)、optics(Lambertian+Cook-Torrance)、spad_model(pile-up+dead-time+Geiger+HR-gated bloom+veiling)、histogram(+hr_mask)、ground_truth(+is_veil_affected+hr_pixel_mask)、scenes(S1-S6)
+**simulator/**:scene(+DISK/make_disk/make_plane,+roll_deg)、geometry(raycast+DISK intersect+平面內 roll+unproject/plane_range)、optics(Lambertian rho/π+Cook-Torrance+retro channel)、spad_model(pile-up+dead-time+Geiger+HR-gated bloom;veiling 已移除)、histogram(+hr_mask)、ground_truth(+hr_pixel_mask)、scenes(S1-S6,S3 右=圓柱、S5 四角度)
 **algorithms/**:base(+extract_top_k_echoes)、b1_strongest、b2_oscfar、ours、b3_udf(多重回波)、b4_unet(U-Net wrapper)
 **training/**:scene_factory(11類)、dataset(結構化+montage)、b4_data、models(MiniUNet)、train_b4、checkpoints/(gitignore)
 **evaluation/**:metrics(depth-layer mIoU)、runner(5 演算法,b4 保護式)、plots、report、sweeps

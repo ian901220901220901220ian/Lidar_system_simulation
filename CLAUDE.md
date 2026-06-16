@@ -275,7 +275,7 @@ Step 0: Extract top-K echoes per pixel → multi-echo point cloud (x, y, z, inte
 Step 1: Intensity Threshold
 ─────────────────────────────
 for each echo p:
-    if p.intensity < I_thr:  drop from `valid` (veiling noise)
+    if p.intensity < I_thr:  drop from `valid` (dim noise points)
 
 Step 2: MSAC Background-Plane Fit
 ─────────────────────────────────
@@ -285,7 +285,8 @@ each echo → inlier (on background plane) / outlier (foreground or ghost in fro
 Step 3: Occlusion-based Recovery (核心)
 ────────────────────────────────────────
 # 物理判據: 不透明物體 OCCLUDES 背景 → 該像素「沒有」背景回波;
-#           bloom/veil/range-anomaly 是「疊」在仍可見的背景上 → 該像素「保有」背景回波。
+#           bloom/range-anomaly 是「疊」在仍可見的背景上 → 該像素「保有」背景回波。
+#           (veiling 層已移除 2026-06-15;另:recover 需背景回波 >= recover_bg_frac×牆亮度,避免撈到前景物體邊緣的微弱背景縫,見 STATUS)
 for each pixel:
     if pixel has an on-plane background echo:    # 近返回是 ghost
         recover → background-plane distance

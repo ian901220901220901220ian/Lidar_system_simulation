@@ -12,7 +12,8 @@
 - ✅ **#3 BRDF roughness 圖**(`tools/show_brdf_roughness.py` → `optics_brdf_roughness.png`;m=0.04 mirror … m=0.8 chalk 材質標示 + specular lobe + SPAD count + pile-up 註解)
 - ➕ **額外完成(本 session)**:S3 右物→HR 圓柱、retro channel、**B3 優化(depth_rmse+mIoU 處處 ≥ OURS)**
 - ⏳ **未做**:#2 術語、#5 radar 圖、#6 擬真硬體場景(需硬體規格)、#7 報告重構+U-Net 架構圖
-- 🔜 **下一步主線**:**重生 dataset**(現 data/ 是「含 veiling」舊 forward model 訓的 → B4 stale)→ 重訓 B4。**建議先把 roll 加進 scene_factory T07/T09 再一次重生**(否則要生兩次)。
+- ✅ **dataset 已重生**(2026-06-16,**7703 張、12 類**含 T11 + T7-9 roll;新 forward model;舊 9.6GB data/ 已刪;train/val/test=5502/1100/1101)。
+- 🔜 **下一步主線 = 重訓 B4**(現 ckpt 是舊 veiling 資料訓的 → stale、benchmark 數字不可信)。在新 7703 dataset 上重訓(residual + 純 masked L1)→ 裝機 → 重跑 benchmark。⚠️ Colab 要先重整新包(colab/ colab_v2/ 是舊凍結);本機 CPU 免上傳但慢。**待使用者決定 Colab vs 本機**。
 
 ---
 
