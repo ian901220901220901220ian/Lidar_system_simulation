@@ -1,10 +1,28 @@
-# TODO — 與教授討論後的結論（2026-06-10；進度更新 2026-06-15）
+# TODO — 與教授討論後的結論（2026-06-10；進度更新 2026-06-19）
 
 > 來源:與教授討論報告後的 8 點結論。
 > 每點:**結論** → **具體 TODO** → **我的想法**(含風險與作法建議)→ **影響範圍**。
 > 優先序標記:🔴 高(改變 benchmark 數字或可信度核心)/ 🟡 中(報告/圖表強化)/ 🟢 低(術語/小修)。
 
-## 📊 進度總覽（2026-06-15）
+---
+
+## 🔜 下一步主線 — 120 張 data_preview 全面評估（NEW，2026-06-19）
+
+**目標**:benchmark 只有 S1–S6 六個手調場景,看不到「跨類型、隨機抽樣」的分布級表現。用 `data_preview/`(12 類各 10 張 = 120,扁平,npz+png,`tools/make_preview_dataset.py` 已生)跑 5 演算法,得到**各類型平均指標**,補強論文的「全面性」論證,並特別檢視眩光遮蔽⭐(T4/T11)與 roll(T7-9)。
+
+**具體 TODO**
+- [ ] 寫評估腳本(建議 `tools/eval_preview.py`,沿用 `evaluation.runner` 的 `run_algorithm` + `evaluation.metrics`):對 120 張各跑 B1/B2/OURS/B3/B4 → 算 per-scene 指標 → **按 type 聚合平均**(mean depth_rmse / mIoU / background_recall / ghost_count)。
+- [ ] 輸出 `results/preview_eval_by_type.csv`(12 類 × 5 演算法 × 指標)+ 一張分組長條圖(每類型一組,5 演算法)。
+- [ ] **重點解讀**:T4(HR前遮弱後)/ T11(弱前景擋 HR)= 眩光遮蔽主場 → 看 OURS/B3 recall vs B4 ghost;T7-9(roll)= 各向異性,印證 S5 結論。
+- [ ] 把「分布級結論」寫進 `docs/PAPER_KNOWLEDGE_BASE.md`(新增一節)+ 報告。
+
+**我的想法**:這是「6 個場景 → 120 張隨機抽樣」的可信度升級,直接回應「sim-tuning attack」疑慮(評估不在手調場景上)。指標沿用現成 `evaluation.metrics`,風險低、純實作。預期重現 benchmark 的三軸三贏,但給出**帶變異的平均**更有說服力。⚠️ data_preview/ 是 gitignored(由工具重生);結果 csv/圖也進 results/(gitignored)。
+
+**影響範圍**:新增 `tools/eval_preview.py`、results/ 輸出、知識庫 + 報告新節;不動 benchmark / baseline。
+
+---
+
+## 📊 進度總覽（2026-06-19）
 - ✅ **#1 移除 veiling**(非物理,已砍)
 - ✅ **#1b optics 重校**(optics_constant 0.047 + ambient 4200 SNR=4 + retro_scale 0.11;60 pytest 全過)
 - ✅ **#8 取消 S6 sweep**(深度解析度=TDC 決定,與演算法無關)
