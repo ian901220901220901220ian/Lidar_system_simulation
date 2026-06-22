@@ -6,19 +6,18 @@
 
 ---
 
-## 🔜 下一步主線 — 120 張 data_preview 全面評估（NEW，2026-06-19）
+## 🔜 下一步主線（更新 2026-06-22）
 
-**目標**:benchmark 只有 S1–S6 六個手調場景,看不到「跨類型、隨機抽樣」的分布級表現。用 `data_preview/`(12 類各 10 張 = 120,扁平,npz+png,`tools/make_preview_dataset.py` 已生)跑 5 演算法,得到**各類型平均指標**,補強論文的「全面性」論證,並特別檢視眩光遮蔽⭐(T4/T11)與 roll(T7-9)。
+✅ **120 張 data_preview 全面評估 — 已完成**(`tools/eval_preview.py`):120 張 × 5 演算法、common-valid 評分、按 type 聚合 → `results/preview_eval_by_type.csv`+`preview_eval_overall.csv`+`figures/preview_by_type.png`。分布級重現三軸三贏:overall OURS recall 0.73、B3 best rmse 1.13/recall 0.79、B4 best mIoU 0.95/ghost 197;T4/T11 眩光遮蔽:OURS 0.73–0.79、B3 0.50–0.88、B4 0.33–0.38。
+✅ **#5 radar(五角總圖)— 已完成**:`evaluation.plots.radar_chart()`,5 軸(Latency/FLOPs/Depth RMSE/mIoU/BG Recall,移除 ghost-free),全軸外圈=越好 → `figures/radar_performance.png`。
 
-**具體 TODO**
-- [ ] 寫評估腳本(建議 `tools/eval_preview.py`,沿用 `evaluation.runner` 的 `run_algorithm` + `evaluation.metrics`):對 120 張各跑 B1/B2/OURS/B3/B4 → 算 per-scene 指標 → **按 type 聚合平均**(mean depth_rmse / mIoU / background_recall / ghost_count)。
-- [ ] 輸出 `results/preview_eval_by_type.csv`(12 類 × 5 演算法 × 指標)+ 一張分組長條圖(每類型一組,5 演算法)。
-- [ ] **重點解讀**:T4(HR前遮弱後)/ T11(弱前景擋 HR)= 眩光遮蔽主場 → 看 OURS/B3 recall vs B4 ghost;T7-9(roll)= 各向異性,印證 S5 結論。
-- [ ] 把「分布級結論」寫進 `docs/PAPER_KNOWLEDGE_BASE.md`(新增一節)+ 報告。
+**🔜 接下來(建議序)**
+1. 🟡 **把 120 張分布級結論寫進 `docs/PAPER_KNOWLEDGE_BASE.md` 新增一節**(目前只在 STATUS / 報告;知識庫尚未補)。
+2. 🟡 **何教授報告 PPTX 收尾**:`results/report/20260622_project_report.pptx`(23 頁)已生但 ⚠️ **修正數字後檔案開著沒重生 → 關閉 PowerPoint 後重跑 `python -m tools.build_report_pptx`**;再人工檢視第 9(公式)/12(材質表)/14(佐證)頁版面。
+3. 🔴 **#6 擬真硬體場景**(仍卡在等使用者給目標 FPGA / LiDAR 規格)。
+4. 🟡 **#4 完整 d_min(R, 角度) sweep**(`sweeps.py --lateral` 目前只有 axis-aligned)。
 
-**我的想法**:這是「6 個場景 → 120 張隨機抽樣」的可信度升級,直接回應「sim-tuning attack」疑慮(評估不在手調場景上)。指標沿用現成 `evaluation.metrics`,風險低、純實作。預期重現 benchmark 的三軸三贏,但給出**帶變異的平均**更有說服力。⚠️ data_preview/ 是 gitignored(由工具重生);結果 csv/圖也進 results/(gitignored)。
-
-**影響範圍**:新增 `tools/eval_preview.py`、results/ 輸出、知識庫 + 報告新節;不動 benchmark / baseline。
+**不動 benchmark / baseline**:本批全是新增評估工具與報告,沒改 forward model / config / 演算法 → benchmark.csv 與六場景圖仍是 2026-06-16 那次、依然最新。
 
 ---
 
@@ -28,11 +27,15 @@
 - ✅ **#8 取消 S6 sweep**(深度解析度=TDC 決定,與演算法無關)
 - 🟡 **#4 roll 部分完成**(PLANE/DISK roll + S5 benchmark 四角度 ✅;完整 d_min 角度 sweep + dataset roll ⏳)
 - ✅ **#3 BRDF roughness 圖**(`tools/show_brdf_roughness.py` → `optics_brdf_roughness.png`;m=0.04 mirror … m=0.8 chalk 材質標示 + specular lobe + SPAD count + pile-up 註解)
-- ➕ **額外完成(本 session)**:S3 右物→HR 圓柱、retro channel、**B3 優化(depth_rmse+mIoU 處處 ≥ OURS)**
-- ⏳ **未做**:#2 術語、#5 radar 圖、#6 擬真硬體場景(需硬體規格)、#7 報告重構+U-Net 架構圖
-- ✅ **dataset 已重生**(2026-06-16,**7703 張、12 類**含 T11 + T7-9 roll;新 forward model;舊 9.6GB data/ 已刪;train/val/test=5502/1100/1101)。
-- ✅ **B4 已重訓裝機**(2026-06-16,Colab T4,新 7703 dataset、residual + 純 masked L1)→ benchmark + 24 圖 + REPORT 用新 B4 重生。新 B4 健康:ghost 暴降、**mIoU 在 S3/S5/S6 全部最佳**(recall 仍 < B3)。colab/ colab_v2/ config 已同步 ambient 4200。
-- 🔜 **下一步 = data_preview/ 120 張全面評估**(各類型分布級 mIoU/recall/ghost);#7 U-Net 架構圖 ✅(`tools/show_unet_architecture.py`,黑白論文版);論文知識庫 ✅(`docs/PAPER_KNOWLEDGE_BASE.md`)。
+- ✅ **#5 radar 圖**(2026-06-22):`evaluation.plots.radar_chart()`,5 軸(移除 ghost-free,使用者要求),全軸外圈=越好 → `figures/radar_performance.png`。
+- 🟡 **#7 報告重構**:U-Net 架構圖 ✅;**新 23 頁報告 `20260622_project_report.pptx` ✅**(圖帶動+繁中講稿+表格放大);舊報告產生器/CLAUDE.md 散文仍待依新數字重寫。
+- 🟡 **#2 術語**:新報告已用 hardware-friendly;**全專案替換仍待做**(CLAUDE.md §5.3、舊 `build()` 44 頁版、stage1 圖標題仍有 hardware-reducible)。
+- ➕ **額外完成(早 session)**:S3 右物→HR 圓柱、retro channel、**B3 優化(depth_rmse+mIoU 處處 ≥ OURS)**
+- ➕ **額外完成(2026-06-22)**:**120 張 data_preview 全面評估 ✅**(`tools/eval_preview.py`,見上方主線)。
+- ⏳ **未做**:#6 擬真硬體場景(需硬體規格)、#4 完整 d_min(R,角度) sweep。
+- ✅ **dataset 已重生**(2026-06-16,**7703 張、12 類**含 T11 + T7-9 roll;新 forward model;train/val/test=5502/1100/1101)。
+- ✅ **B4 已重訓裝機**(2026-06-16)→ benchmark + 24 圖 + REPORT 用新 B4 重生。ghost 暴降、**mIoU 在 S3/S5/S6 最佳**(recall 仍 < B3)。
+- ⚠️ **報告 PPTX 待重生**:修正兩處數字錯後(S5 rot0 B2 9.4→9.2、誇大 10–16×),因檔案開在 PowerPoint 未能重生 → **關閉後重跑 `python -m tools.build_report_pptx`**。
 
 ---
 

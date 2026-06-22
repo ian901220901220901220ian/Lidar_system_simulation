@@ -167,6 +167,103 @@ def _ensure_dir(path: str):
 
 
 # --------------------------------------------------------------------------- #
+# Five-axis radar (performance summary, advisor TODO #5)
+# --------------------------------------------------------------------------- #
+# One axis per headline metric. Each tuple = (metric_key, label, higher_is_better,
+# log_scale). log_scale axes (latency / FLOPs span orders of magnitude) are log10'd
+# before normalizing so OURS' microsecond latency does not flatten the whole chart.
+# Normalization (see _radar_normalize) makes OUTER = BETTER on every axis: the
+# lower-is-better axes (latency / FLOPs / RMSE) are inverted, mIoU / recall are
+# higher-is-better as-is.
+RADAR_AXES = [
+    ("latency_us",        "Latency",    False, True),
+    ("flops",             "FLOPs",      False, True),
+    ("depth_rmse",        "Depth RMSE", False, False),
+    ("miou",              "mIoU",       True,  False),
+    ("background_recall", "BG Recall",  True,  False),
+]
+
+
+def _radar_normalize(algo_metrics, algos, axes):
+    """
+    Map each axis to [0,1] with OUTER = BETTER across the plotted algorithms.
+
+    Normalization is RELATIVE (min-max over the algorithms shown), so the radar
+    reads as ranking / trade-off, not absolute scale. lower-is-better and
+    log-scale axes are inverted so the best algorithm always reaches the rim.
+    nan (e.g. recall undefined on a no-glare split) maps to 0 (worst).
+    """
+    eps = 1e-12
+    norm = {a: [] for a in algos}
+    for key, _label, higher, logscale in axes:
+        raw = {a: float(algo_metrics[a].get(key, float("nan"))) for a in algos}
+        t = {}
+        for a, v in raw.items():
+            if not np.isfinite(v):
+                t[a] = np.nan
+            else:
+                t[a] = math.log10(max(v, eps)) if logscale else v
+        finite = [x for x in t.values() if np.isfinite(x)]
+        lo, hi = (min(finite), max(finite)) if finite else (0.0, 1.0)
+        span = hi - lo
+        for a in algos:
+            x = t[a]
+            if not np.isfinite(x):
+                norm[a].append(0.0)
+            elif span < eps:
+                norm[a].append(1.0)               # all equal -> all best
+            else:
+                frac = (x - lo) / span
+                norm[a].append(frac if higher else 1.0 - frac)
+    return norm
+
+
+def radar_chart(algo_metrics, axes=RADAR_AXES,
+                out_path=os.path.join(DEFAULT_FIG_DIR, "radar_performance.png"),
+                title="Five-Axis Performance Summary (120-scene preview)"):
+    """
+    Overlay every algorithm as one polygon on a six-axis radar (advisor TODO #5).
+
+    algo_metrics : dict algo_key -> {metric_key: value} (e.g. preview overall row).
+    Outer rim = better on EVERY axis (see _radar_normalize). Returns out_path.
+    """
+    algos = [a for a in ALGO_ORDER if a in algo_metrics]
+    norm = _radar_normalize(algo_metrics, algos, axes)
+
+    labels = [lbl if hi_better else lbl + "\n(low=good)"
+              for _k, lbl, hi_better, _log in axes]
+    n = len(axes)
+    angles = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    closed = np.concatenate([angles, angles[:1]])
+
+    fig, ax = plt.subplots(figsize=(7.2, 7.0), subplot_kw={"polar": True})
+    ax.set_theta_offset(np.pi / 2)
+    ax.set_theta_direction(-1)
+    ax.set_xticks(angles)
+    ax.set_xticklabels(labels, fontsize=10)
+    ax.set_ylim(0, 1.0)
+    ax.set_yticks([0.25, 0.5, 0.75, 1.0])
+    ax.set_yticklabels(["", "", "", ""])
+    ax.grid(True, alpha=0.4)
+
+    for a in algos:
+        vals = np.array(norm[a] + norm[a][:1])
+        ax.plot(closed, vals, color=ALGO_COLORS[a], linewidth=2.2,
+                label=ALGO_LABELS[a])
+        ax.fill(closed, vals, color=ALGO_COLORS[a], alpha=0.12)
+
+    ax.set_title(title, fontsize=13, fontweight="bold", pad=24)
+    ax.legend(loc="upper right", bbox_to_anchor=(1.28, 1.10), fontsize=9.5)
+    fig.text(0.5, 0.02,
+             "Each axis min-max normalized across algorithms; outer rim = better.",
+             ha="center", fontsize=8.5, color="gray")
+    _ensure_dir(os.path.dirname(out_path))
+    fig.savefig(out_path)
+    plt.close(fig)
+    return out_path
+
+
+# --------------------------------------------------------------------------- #
 # Metric figures
 # --------------------------------------------------------------------------- #
 def plot_metric_grouped_bars(rows, metric, ylabel, out_dir=DEFAULT_FIG_DIR,
