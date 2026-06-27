@@ -11,10 +11,11 @@
 ✅ **120 張 data_preview 全面評估 — 已完成**(`tools/eval_preview.py`):120 張 × 5 演算法、common-valid 評分、按 type 聚合 → `results/preview_eval_by_type.csv`+`preview_eval_overall.csv`+`figures/preview_by_type.png`。分布級重現三軸三贏:overall OURS recall 0.73、B3 best rmse 1.13/recall 0.79、B4 best mIoU 0.95/ghost 197;T4/T11 眩光遮蔽:OURS 0.73–0.79、B3 0.50–0.88、B4 0.33–0.38。
 ✅ **#5 radar(五角總圖)— 已完成**:`evaluation.plots.radar_chart()`,5 軸(Latency/FLOPs/Depth RMSE/mIoU/BG Recall,移除 ghost-free),全軸外圈=越好 → `figures/radar_performance.png`。
 
-**🔜 接下來(建議序)**
-1. 🟡 **把 120 張分布級結論寫進 `docs/PAPER_KNOWLEDGE_BASE.md` 新增一節**(目前只在 STATUS / 報告;知識庫尚未補)。
-2. 🟡 **何教授報告 PPTX 收尾**:`results/report/20260622_project_report.pptx`(23 頁)已生但 ⚠️ **修正數字後檔案開著沒重生 → 關閉 PowerPoint 後重跑 `python -m tools.build_report_pptx`**;再人工檢視第 9(公式)/12(材質表)/14(佐證)頁版面。
-3. 🔴 **#6 擬真硬體場景**(仍卡在等使用者給目標 FPGA / LiDAR 規格)。
+**🔜 接下來(建議序,更新 2026-06-27)**
+0. 🟢 **論文製作啟動**:第二章 draw.io 圖 4 張完成(2.2~2.5,見 STATUS 最後更新 + 記憶 paper-figure-drawio-style)。**論文圖策略定案**:示意/架構→draw.io(light-dark 鎖色)、資料圖→Python、公式→Word/LaTeX。**draw.io 待重畫示意圖**:`stage1_ours_pipeline`⭐⭐ → `stage1_forward_chain` → `unet_architecture` → `dataset_structure` → `scenes_topdown_schematic` → `reflection_types`。
+1. 🔴 **#6 擬真硬體場景(本回合主線)**:已向使用者索取真實量測規格 —— **需提供清單見下方 §6 末「需要使用者提供的量測資訊」**。拿到後把 T10 open_road 升級成可信 digital-twin 場景並納入 benchmark(S 系列)。
+2. 🟡 **把 120 張分布級結論寫進 `docs/PAPER_KNOWLEDGE_BASE.md` 新增一節**(目前只在 STATUS / 報告)。
+3. 🟡 **何教授報告 PPTX 收尾**:`results/report/20260622_project_report.pptx`(23 頁)⚠️ 修正數字後檔案開著沒重生 → 關閉 PowerPoint 後重跑 `python -m tools.build_report_pptx`。
 4. 🟡 **#4 完整 d_min(R, 角度) sweep**(`sweeps.py --lateral` 目前只有 axis-aligned)。
 
 **不動 benchmark / baseline**:本批全是新增評估工具與報告,沒改 forward model / config / 演算法 → benchmark.csv 與六場景圖仍是 2026-06-16 那次、依然最新。
@@ -167,6 +168,33 @@ Fresnel→F0 常數、Smith G→Beckmann、**Lambertian 補 1/π**、反光標�
 - **前置依賴**:要先跟你確認「目標硬體到底是什麼規格」(FPGA 型號、實際 LiDAR 模組),場景才能對得上 —— 這點我需要你給資訊。
 
 **影響範圍**:`simulator/scenes.py` 新場景、benchmark、報告結果區 + 「Why digital twin」可加強。
+
+### 需要使用者提供的量測資訊(2026-06-27 索取 —— 拿到才能建擬真場景)
+> 目的:把模擬參數對齊一組「真實要實作的硬體 + 真實要量的場景」,讓 S 系列其中一個是 sim→real 可信橋接。
+> 標 ⭐ = 可信度關鍵、現有 config 預設不夠真;其餘可暫用現有預設(見 `config.py`/STATUS §3)。
+
+**A. 目標硬體平台**
+- ⭐ FPGA 型號(Xilinx/AMD 哪顆;決定 latency/資源論述)。
+- ⭐ 實際 LiDAR 模組型號 / 自製平台(下面 B 多數可從其 datasheet 抄)。
+
+**B. 感測器 / 光學規格(對齊 `SYSTEM_CONFIG`)**
+- ⭐ FOV:水平 × 垂直(度)。目前模擬 10°×10°。
+- ⭐ 角解析度 或 每線點數 × 掃描線數(↔ H×W);目前 128×128。
+- ⭐ 量測距離範圍 max_range(m)+ 深度解析度;目前 30m / 0.375m·bin(bin 2.5ns、T=80)。
+- 掃描率 / 幀率(Hz、每幀脈衝數 N_pulses);目前 N_pulses 概念值,frame-rate 未建模。
+- 雷射:波長(905/1550nm)、峰值功率或每量測脈衝數、脈衝寬度(ns)。
+- SPAD:陣列、PDP、dead-time(ns)、fill factor、timing jitter(ns)、TDC bin 寬。
+  目前 pdp 0.01 / dead 20ns / fill 0.3 / jitter 1ns / bin 2.5ns(可沿用,但若有實測更好)。
+
+**C. 場景內容(每個物體都要這 4 項 → 才能寫進 `scenes.py` / `scene_factory.py`)**
+- 物體種類清單(建議道路場景:反光路牌 HR + 行人 normal + 護欄 + 車輛 + 路面 + 遠景牆/天空)。
+- 每物:① **真實尺寸**(寬×高 m)② **距離**(m)③ **反射率 ρ**(且註明是否 **retroreflective** 反光材料)④ **相對位置 / 是否互相遮擋**。
+- ⭐ 反光路牌/車牌請特別標「retro」(走 retro channel,不是一般高 ρ)。
+- 參考真實 ρ(若你沒實測可用):柏油路 ~0.1、水泥 ~0.3–0.4、行人衣物 ~0.1–0.4、白牆 ~0.5–0.8、反光標誌=retro(等效極高)。
+
+**D. 環境**
+- ⭐ 室內/室外、環境光強度(klux 或 ambient kcps);目前 ambient 4200(室外牆 SNR≈4)。
+- 大氣/天候(晴/雨/霧;若要可暫不建模,先註明)。
 
 ---
 
