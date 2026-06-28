@@ -12,7 +12,7 @@
 ✅ **#5 radar(五角總圖)— 已完成**:`evaluation.plots.radar_chart()`,5 軸(Latency/FLOPs/Depth RMSE/mIoU/BG Recall,移除 ghost-free),全軸外圈=越好 → `figures/radar_performance.png`。
 
 **🔜 接下來(建議序,更新 2026-06-27)**
-0. 🟢 **論文製作啟動**:第二章 draw.io 圖 4 張完成(2.2~2.5,見 STATUS 最後更新 + 記憶 paper-figure-drawio-style)。**論文圖策略定案**:示意/架構→draw.io(light-dark 鎖色)、資料圖→Python、公式→Word/LaTeX。**draw.io 待重畫示意圖**:`stage1_ours_pipeline`⭐⭐ → `stage1_forward_chain` → `unet_architecture` → `dataset_structure` → `scenes_topdown_schematic` → `reflection_types`。
+0. 🟢 **論文製作進行中**:第二章 4 張(2.2~2.5,`論文圖_第二章.drawio`)+ **第三章 2 張**(3.1 系統架構、3.2 FPGA 多時脈域,`論文圖.drawio`,改繪自學長圖3.1/3.11)完成。詳見記憶 [[paper-figure-drawio-style]]。**論文圖策略定案**:示意/架構→draw.io(light-dark 鎖色)、資料圖→Python、公式/表格(含表3.1 TDC 規格)→Word。⏳ 待決:ch2 4 張是否併入 `論文圖.drawio` 成單一 master。**draw.io 待重畫示意圖**(後續章節):`stage1_ours_pipeline`⭐⭐ → `stage1_forward_chain` → `unet_architecture` → `dataset_structure` → `scenes_topdown_schematic` → `reflection_types`。
 1. 🔴 **#6 擬真硬體場景(本回合主線)**:已向使用者索取真實量測規格 —— **需提供清單見下方 §6 末「需要使用者提供的量測資訊」**。拿到後把 T10 open_road 升級成可信 digital-twin 場景並納入 benchmark(S 系列)。
 2. 🟡 **把 120 張分布級結論寫進 `docs/PAPER_KNOWLEDGE_BASE.md` 新增一節**(目前只在 STATUS / 報告)。
 3. 🟡 **何教授報告 PPTX 收尾**:`results/report/20260622_project_report.pptx`(23 頁)⚠️ 修正數字後檔案開著沒重生 → 關閉 PowerPoint 後重跑 `python -m tools.build_report_pptx`。
