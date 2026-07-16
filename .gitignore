@@ -22,3 +22,4 @@ _scratch*.py
 
 # Claude Code 本機設定(不版控)
 .claude/settings.local.json
+.venv-figs/
