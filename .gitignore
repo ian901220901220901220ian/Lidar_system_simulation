@@ -24,6 +24,6 @@ _scratch*.py
 .claude/settings.local.json
 .venv-figs/
 
-# draw.io 桌面開檔時的暫存/鎖檔(如 .$ch4_figures.drawio.dtmp)
-.$*.drawio.dtmp
+# draw.io 桌面開檔時的暫存/鎖/備份檔(如 .$ch4_figures.drawio.dtmp / .bkp)
+.$*
 *.dtmp
