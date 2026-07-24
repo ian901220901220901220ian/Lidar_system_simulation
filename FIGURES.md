@@ -12,13 +12,13 @@
 | **D** | 模擬數據圖 | Python matplotlib | `references/simulation-plots.md` |
 
 ## 狀態圖例
-🔴 未開始　🟡 進行中／待自檢　🟢 完成（三檔齊備 + 通過自檢）
+🔴 未開始　🟡 進行中／待自檢　🟢 完成（drawio 交付 + 通過自檢）
 
 ## 追蹤表
 
 > **檔案組織**：同章節所有圖放**同一個 drawio 檔**，一圖一分頁（分頁名 = 圖號）。
-> 第二章 → `figures/ch2_figures.drawio`；第三章 → `figures/ch3_figures.drawio`。
-> 交付的 `.pdf` / `.png` 仍每張獨立（檔名 `fig章-序_英文短名`），只有可編輯的 `.drawio` 依章節合檔。
+> 第二章 → `figures/ch2_figures.drawio`；第三章 → `figures/ch3_figures.drawio`；第四章 → `figures/ch4_figures.drawio`。
+> **交付政策（2026-07-24 起）＝只留 `.drawio`，不再匯出／版控 PDF/PNG**（使用者要求；PNG 僅供自檢預覽，存 scratchpad 不進 repo）。需要 Word 用圖時再由 drawio 臨時匯出即可。
 
 | 圖號 | 標題 | 類型 | 分頁 / 交付檔名 | 狀態 |
 |---|---|---|---|---|
@@ -31,12 +31,12 @@
 | **3-2** | FPGA multi-clock-domain block diagram | A | `ch3_figures.drawio#fig3-2` / `fig3-2_fpga_clock_domains` | 🟢 v2（FPGA 圓角外框 + 四色時脈域框 400紅/100綠/125黃/20藍；大字短名） |
 | **4-1** | Glare-pixel histogram (ghost ≫ background) | C | `ch4_figures.drawio#fig4-1` / `fig4-1_glare_pixel_histogram` | 🟢 v2（橘鬼影5柱叢≫綠背景3柱叢、藍雜訊底；Naive✗/OURS✓ 向下箭頭；大字） |
 | **4-2** | Glare problem scene (side view) | B | `ch4_figures.drawio#fig4-2` / `fig4-2_problem_scene` | 🟢 v2（LiDAR→HR紅框+上下橘halo→牆；紅虛線止於鬼影✗、綠實線續到牆✓；僅交付 drawio） |
-| **4-3** | OURS 4-stage pipeline（本章主圖） | A | `ch4_figures.drawio#fig4-3` / `fig4-3_ours_pipeline` | 🟢 v2（histogram 扇出→S0藍/S1綠/S2黃/S3橘 扇入決策→Depth+glare_flag；底部 0.91µs 延遲帶） |
+| **4-3** | OURS 4-stage pipeline（本章主圖） | A | `ch4_figures.drawio#fig4-3` / `fig4-3_ours_pipeline` | 🟢 v2（S3 改兩格：Trigger cond A∧B∧C ＋ Edge-bounded region sweep；底部帶＝front-end 0.91µs + bounded row sweep；僅交付 drawio） |
 | **4-4** | Stage 0 ambient rejection (dual panel) | C | `ch4_figures.drawio#fig4-4` / `fig4-4_stage0_ambient` | 🟢 v2（低/高環境光雙panel共用y；門檻高度差、橘假峰✗/綠真峰✓；僅交付 drawio） |
 | **4-5** | Stage 1 Top-2 echo search | C | `ch4_figures.drawio#fig4-5` / `fig4-5_stage1_top2` | 🟢 v2（S[n]三峰 橘peak1/綠peak2/灰rejected + T_echo；Reg max/2nd no-sorting；僅交付 drawio） |
-| **4-6** | Stage 2 distance-adaptive I_sat LUT | C | `ch4_figures.drawio#fig4-6` / `fig4-6_stage2_isat_lut` | 🟢 v2（灰1/R²曲線+紅三段階梯 N>>3/4/5、4m/20m分界；僅交付 drawio） |
-| **4-7** | Stage 3 three-condition flowchart | A | `ch4_figures.drawio#fig4-7` / `fig4-7_stage3_flowchart` | 🟢 v2（Yes主幹A橘→B綠→C藍→綠recover；No右側匯灰 Output b1；僅交付 drawio） |
-| **4-8** | cond_C spatial correlation (grid) | B+C | `ch4_figures.drawio#fig4-8` / `fig4-8_condC_spatial` | 🟢 v2（上排連續橘格✓ vs 下排孤立橘格✗；格數字26pt；僅交付 drawio） |
+| **4-6** | Stage 2 distance-adaptive I_sat LUT | C | `ch4_figures.drawio#fig4-6` / `fig4-6_stage2_isat_lut` | 🟢 v2（灰1/R²曲線+紅三段階梯 N>>s/(s+1)/(s+2)、4.1m/11.6m 分界=bin 11/31、加 T_noise 基線；僅交付 drawio） |
+| **4-7** | Stage 3 two-layer trigger + region recovery | A | `ch4_figures.drawio#fig4-7` / `fig4-7_stage3_flowchart` | 🟢 v2（**兩層重畫**：Layer 1 灰=逐通道 A∧B∧C trigger、任一 No→Keep b1；Layer 2 橘=edge-bounded expand，C2≥T_noise→Replace b2/Keep b1 迴圈、edge reached→return to scan；僅交付 drawio） |
+| **4-8** | cond_C spatial correlation (grid) | B+C | `ch4_figures.drawio#fig4-8` / `fig4-8_condC_spatial` | 🟢 v2（上排：Recovered-region 括弧＋Trigger channel＋Expand L/R＋Edge 標記；下排孤立橘格 cond C✗；僅交付 drawio） |
 | **4-9** | mini U-Net architecture（引用既有圖，不重畫） | D | 引用 `results/figures/unet_architecture.png`（`tools/show_unet_architecture.py`） | 🟢 沿用 |
 | — | 煙霧測試：多重回波波形 + 偵測門檻（環境驗證用，非論文圖） | D | `plots/smoke_test_multi_echo.py` → `figures/smoke_test_multi_echo.{pdf,png}` | 🟢 完成 |
 
@@ -56,7 +56,7 @@
 4. **自檢迴圈（最多 3 輪）**：
    - draw.io：`validate.py` 結構 lint → 匯出預覽 PNG（`draw.io.exe -x -f png --width 2000`，**不加 -e**）→ 視覺逐項檢查 → 修 XML → 重匯出。
    - matplotlib：存 PNG → 視覺檢查標籤/圖例遮擋、刻度密度、灰階可辨。
-5. **交付三檔**：`.drawio`/`.pdf`（`--crop`）/`.png`（`-s 3 --crop`，300 DPI）；命名 `fig章-序_英文短名`，存 `figures/`。
+5. **交付（2026-07-24 起僅 drawio）**：只存可編輯的 `.drawio`（章節合檔）於 `figures/`；**不再匯出／版控 PDF/PNG**。自檢用 PNG 匯到 scratchpad 預覽即可（`draw.io.exe -x -f png -p <N> --width 2000`），不進 repo。需要 Word 用圖時再臨時匯出。
 6. **更新本表**（圖號、狀態）。
 
 ### 環境速查
