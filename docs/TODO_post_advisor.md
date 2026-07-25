@@ -11,15 +11,14 @@
 ✅ **120 張 data_preview 全面評估 — 已完成**(`tools/eval_preview.py`):120 張 × 5 演算法、common-valid 評分、按 type 聚合 → `results/preview_eval_by_type.csv`+`preview_eval_overall.csv`+`figures/preview_by_type.png`。分布級重現三軸三贏:overall OURS recall 0.73、B3 best rmse 1.13/recall 0.79、B4 best mIoU 0.95/ghost 197;T4/T11 眩光遮蔽:OURS 0.73–0.79、B3 0.50–0.88、B4 0.33–0.38。
 ✅ **#5 radar(五角總圖)— 已完成**:`evaluation.plots.radar_chart()`,5 軸(Latency/FLOPs/Depth RMSE/mIoU/BG Recall,移除 ghost-free),全軸外圈=越好 → `figures/radar_performance.png`。
 
-**🔜 接下來(建議序,更新 2026-07-02)**
-0. 🟢 **論文/報告製作進行中**:第二章 4 張(2.2~2.5,`論文圖_第二章.drawio`)+ **第三章 2 張**(3.1 系統架構、3.2 FPGA 多時脈域,`論文圖.drawio`,改繪自學長圖3.1/3.11)完成。詳見記憶 [[paper-figure-drawio-style]]。**論文圖策略定案**:示意/架構→draw.io(light-dark 鎖色)、資料圖→Python、公式/表格(含表3.1 TDC 規格)→Word。⏳ 待決:ch2 4 張是否併入 `論文圖.drawio` 成單一 master。**draw.io 待重畫示意圖**(後續章節):`stage1_ours_pipeline`⭐⭐ → `stage1_forward_chain` → `unet_architecture` → `dataset_structure` → `scenes_topdown_schematic` → `reflection_types`。
-0b. 🟡 **跨教授報告簡報 ✅**(2026-07-02):`tools/build_meeting_pptx.py` → `results/report/0629_SPAD_meeting.pptx`(~24 頁全英文,光學公式頁 + SPAD trigger 統計頁 + dead-time→pile-up 頁 + 4 演算法深度成像頁 + radar+table 頁 + 120 張分布頁)。獨立比較圖 `tools/compare_normal_vs_hr.py`(normal vs HR 同尺寸同深度,pre-SPAD 光強 ~10× / post-SPAD count ~1.5×)。⏳ **待使用者驗收簡報版面**(本機無 LibreOffice → 要在 PowerPoint 手動確認文字溢出/表格寬)。⚠️ **dead-time 待決**:報告頁寫 ~10ns 但 `config.py` dead_time_ns=20.0 → 使用者選:改報告回 20ns / 改 config+重跑 benchmark / 維持並口頭解釋(此次只改報告文字、未動 config)。
-1. 🔴 **#6 擬真硬體場景(本回合主線)**:已向使用者索取真實量測規格 —— **需提供清單見下方 §6 末「需要使用者提供的量測資訊」**。拿到後把 T10 open_road 升級成可信 digital-twin 場景並納入 benchmark(S 系列)。
-2. 🟡 **把 120 張分布級結論寫進 `docs/PAPER_KNOWLEDGE_BASE.md` 新增一節**(目前只在 STATUS / 報告)。
-3. 🟡 **何教授報告 PPTX 收尾**:`results/report/20260622_project_report.pptx`(23 頁)⚠️ 修正數字後檔案開著沒重生 → 關閉 PowerPoint 後重跑 `python -m tools.build_report_pptx`。
-4. 🟡 **#4 完整 d_min(R, 角度) sweep**(`sweeps.py --lateral` 目前只有 axis-aligned)。
+**🔜 接下來(建議序,更新 2026-07-25)**
+0. 🟢 **論文製圖大推進 ✅**(2026-07-25):Ch2(2.2-2.5)、Ch3(3.1/3.2)、**Ch4 修訂**(Stage 3 改兩層→fig4-3/4-6/4-7/4-8)、**Ch5 全 14 圖**(7 draw.io `figures/ch5_figures.drawio` + 6 Python `plots/fig5_*.py`;5-10 blocked)完成。**交付政策=drawio-only**(見 [[thesis-figures-drawio-only]])、**字要大**(見 [[thesis-figure-fonts]])。Ch5 大綱 `docs/CH5_digital_twin_outline.md`。詳見 [[ch5-digital-twin-figures]]。
+1. 🔴 **fig5-10 sim-vs-real @2.889m(阻塞)+ #6 擬真硬體場景**:兩者都卡在**使用者提供實機資料**。fig5-10 需 per-pixel `total_count[H,W]`+`depth[H,W]`(2.889m,實機拿不到完整直方圖)+場景描述+N_pulses+環境光。#6 需 FPGA 型號+LiDAR FOV/range/解析度+各物體規格(清單見本檔 §6 末)。拿到 fig5-10 資料就補圖;拿到 #6 規格就升級 T10 open_road 進 benchmark。
+2. 🔴 **寫 Ch5 內文**(照 `docs/CH5_digital_twin_outline.md`,圖已備齊除 5-10)+ **Ch6 = benchmark + 實測 + 適用範圍/失效模式**(benchmark 移這;含教授要的**修正後最終深度圖** before/after B1 vs OURS,工具 `evaluation/plots.py:plot_depth_map_comparison` 已有、拿掉紅色 glare_flag 疊層)。
+3. 🟡 **確認 `ours.py` 是否已改兩層 Stage 3**:Ch4 圖已改兩層(trigger→edge-bounded region),但 CLAUDE.md §5.3 仍寫三條件 —— 若程式已同步要更新 §5.3;若沒同步要決定是否改碼(改碼=動 baseline,先問)。
+4. 🟡 **把 120 張分布級結論寫進 `docs/PAPER_KNOWLEDGE_BASE.md`** + **#4 完整 d_min(R,角度) sweep**(`sweeps.py --lateral` 目前只 axis-aligned)。
 
-**不動 benchmark / baseline**:本批全是新增評估工具與報告,沒改 forward model / config / 演算法 → benchmark.csv 與六場景圖仍是 2026-06-16 那次、依然最新。
+**dead-time 已定案**:維持 **20ns**(不改 config、不重跑 benchmark;使用者 2026-07-25 確認)。**不動 benchmark / baseline**:本批全是論文圖與文件,沒改 forward model / config / 演算法 → benchmark.csv 仍是 2026-06-16 那次、依然最新。
 
 ---
 

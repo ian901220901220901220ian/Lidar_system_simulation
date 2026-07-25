@@ -38,6 +38,20 @@
 | **4-7** | Stage 3 two-layer trigger + region recovery | A | `ch4_figures.drawio#fig4-7` / `fig4-7_stage3_flowchart` | 🟢 v2（**兩層重畫**：Layer 1 灰=逐通道 A∧B∧C trigger、任一 No→Keep b1；Layer 2 橘=edge-bounded expand，C2≥T_noise→Replace b2/Keep b1 迴圈、edge reached→return to scan；僅交付 drawio） |
 | **4-8** | cond_C spatial correlation (grid) | B+C | `ch4_figures.drawio#fig4-8` / `fig4-8_condC_spatial` | 🟢 v2（上排：Recovered-region 括弧＋Trigger channel＋Expand L/R＋Edge 標記；下排孤立橘格 cond C✗；僅交付 drawio） |
 | **4-9** | mini U-Net architecture（引用既有圖，不重畫） | D | 引用 `results/figures/unet_architecture.png`（`tools/show_unet_architecture.py`） | 🟢 沿用 |
+| **5-1** | Forward-model 五段管線（本章主圖） | A | `ch5_figures.drawio#fig5-1` / `fig5-1_forward_model_pipeline` | 🟢 v2（scene→raytrace→optics→SPAD→hist/GT 淡色分層；綠虛線 GT bypass 繞過 optics/SPAD；字 24/18） |
+| **5-2** | 座標系與光線追蹤 | B | `ch5_figures.drawio#fig5-2` / `fig5-2_coordinate_raytracing` | 🟢 v2（+X/+Y/+Z 三軸＋FOV 紅錐；3 光線命中 Box/Cylinder/Wall，牆光線走 Box 下/Cyl 上；單一 normal＋t_hit） |
+| **5-3** | 子光線與混合像素 | B+C | `ch5_figures.drawio#fig5-3` / `fig5-3_subray_mixed_pixel` | 🟢 v2（左：2×2 子光線 2 命中 R1／2 穿到 R2；右：雙叢集直方圖＋brace mixed pixel→two-layer echo） |
+| **5-4** | 三通道 BRDF 角度掃描 | D | `plots/fig5_4_brdf_angular.py` → `figures/fig5-4_brdf_angular.{pdf,png}` | 🟢 大字大圖（diffuse/spec/retro 正規化 log；spec 崩塌 vs retro 40° cutoff；θ=10° 標注；faint m=0.04/0.30） |
+| **5-5** | HR vs 牆 強度分解 | D | `plots/fig5_5_intensity_decomposition.py` → `figures/fig5-5_intensity_decomposition.{pdf,png}` | 🟢 大字大圖（100% 組成堆疊：HR 60%retro/32%spec/7%diff vs 牆 100%diff；hatch 灰階；322× 標注） |
+| **5-6** | SPAD 接收端處理鏈 | A | `ch5_figures.drawio#fig5-6` / `fig5-6_spad_processing_chain` | 🟢 v2（**2×3 蛇形**：上排 L→R Received→Temporal→λ_k、下排 R→L Trigger→Dead-time→Accumulate；blooming 分支接回；字 24；公式死區窗版） |
+| **5-7** | 死區與觸發機率 | C | `ch5_figures.drawio#fig5-7` / `fig5-7_deadtime_trigger` | 🟢 v2（上 λ_k 藍 bar／下 P(k) 橘 bar 對齊；死區窗只遮一段後 recovered 再觸發；公式=spad_model.py:143 死區窗版；字 24） |
+| **5-8** | blooming 橫向 PSF | C | `ch5_figures.drawio#fig5-8` / `fig5-8_blooming_psf` | 🟢 v2（上排 11 格橫向漸淡＋高斯 PSF；下排 3 格垂直 σy=0 不擴散；gated by material AND intensity；字 24） |
+| **5-9** | Ground truth 分層資訊 | D | `plots/fig5_9_ground_truth_layers.py` → `figures/fig5-9_ground_truth_layers.{pdf,png}` | 🟢 大字大圖（2×2：true_distance / object_id 離散 / is_glare_affected 遮罩 / 背景層；深度色階常數 0–30 同 Ch.6） |
+| **5-10** | 模擬與實機對照 @2.889 m | D | 待寫（需實機資料 argparse 骨架） | 🚫 **BLOCKED — 等實機 count/depth 資料** |
+| **5-11** | normal vs HR bloom check | D | `plots/fig5_11_bloom_check.py` → `figures/fig5-11_bloom_check.{pdf,png}` | 🟢 大字大圖（1×3：GT ｜ normal 乾淨(err 0.10m) ｜ HR bloom halo(err 0.51m)；同幾何只差材質；glare halo 標注） |
+| **5-12** | ambient 直方圖退化 | D | `plots/fig5_12_ambient_degradation.py` → `figures/fig5-12_ambient_degradation.{pdf,png}` | 🟢 大字大圖（1k/4k/20k/80k 直方圖疊；floor 25→367 上升、80k echo 淹沒；SNR 18→1.2 於 stdout） |
+| **5-13** | 六場景俯視示意 | B | `ch5_figures.drawio#fig5-13` / `fig5-13_scenes_topdown` | 🟢 v2（2×3 俯視：S1 牆／S2 HR／S3 多物 HR+藍圓+HR圓柱／S4 ambient 黃箭頭／S5 兩紅條 d+roll／S6 ΔR；紅=HR 藍=非HR 灰=牆；字 24） |
+| **5-14** | 六場景 GT 深度 montage | D | `plots/fig5_14_scene_gt_montage.py` → `figures/fig5-14_scene_gt_montage.{pdf,png}` | 🟢 大字大圖（2×3：S1–S6 GT true_distance；S4=S2 幾何；統一 viridis 0–30 共用 colorbar，同 5-9/Ch.6） |
 | — | 煙霧測試：多重回波波形 + 偵測門檻（環境驗證用，非論文圖） | D | `plots/smoke_test_multi_echo.py` → `figures/smoke_test_multi_echo.{pdf,png}` | 🟢 完成 |
 
 > **本輪任務**：以 thesis-figures skill 全新重畫第二、三章 7 張圖，取代舊 master（`thesis_figures/論文圖*.drawio`、`~/Desktop/論文圖*.drawio`）。
