@@ -11,9 +11,12 @@
 ✅ **120 張 data_preview 全面評估 — 已完成**(`tools/eval_preview.py`):120 張 × 5 演算法、common-valid 評分、按 type 聚合 → `results/preview_eval_by_type.csv`+`preview_eval_overall.csv`+`figures/preview_by_type.png`。分布級重現三軸三贏:overall OURS recall 0.73、B3 best rmse 1.13/recall 0.79、B4 best mIoU 0.95/ghost 197;T4/T11 眩光遮蔽:OURS 0.73–0.79、B3 0.50–0.88、B4 0.33–0.38。
 ✅ **#5 radar(五角總圖)— 已完成**:`evaluation.plots.radar_chart()`,5 軸(Latency/FLOPs/Depth RMSE/mIoU/BG Recall,移除 ghost-free),全軸外圈=越好 → `figures/radar_performance.png`。
 
-**🔜 接下來(建議序,更新 2026-07-25)**
+**🔜 接下來(建議序,更新 2026-07-27)**
 0. 🟢 **論文製圖大推進 ✅**(2026-07-25):Ch2(2.2-2.5)、Ch3(3.1/3.2)、**Ch4 修訂**(Stage 3 改兩層→fig4-3/4-6/4-7/4-8)、**Ch5 全 14 圖**(7 draw.io `figures/ch5_figures.drawio` + 6 Python `plots/fig5_*.py`;5-10 blocked)完成。**交付政策=drawio-only**(見 [[thesis-figures-drawio-only]])、**字要大**(見 [[thesis-figure-fonts]])。Ch5 大綱 `docs/CH5_digital_twin_outline.md`。詳見 [[ch5-digital-twin-figures]]。
-1. 🔴 **fig5-10 sim-vs-real @2.889m(阻塞)+ #6 擬真硬體場景**:兩者都卡在**使用者提供實機資料**。fig5-10 需 per-pixel `total_count[H,W]`+`depth[H,W]`(2.889m,實機拿不到完整直方圖)+場景描述+N_pulses+環境光。#6 需 FPGA 型號+LiDAR FOV/range/解析度+各物體規格(清單見本檔 §6 末)。拿到 fig5-10 資料就補圖;拿到 #6 規格就升級 T10 open_road 進 benchmark。
+1. 🔴 **fig5-10 sim-vs-real @2.889m 校正(量測工具鏈已備妥,等使用者量測)**。實機 GUI 已改好存 CSV(`FocusTrace.m` Save Count & Distance,見 [[focustrace-measurement-tool]])、loader `tools/load_real_capture.py` 已驗、**tag `digital-twin-v1` 已凍結校正前版**。**量測場景**=S2 單物 @2.889m + 白屏 @~4.5m,3 材質(normal白/normal黑/HR反光貼條)同尺寸懸空。使用者回來會給:白/黑/HR **三張 CSV + GT** + 物體尺寸 + 白屏準確距離 + 每幀 N_pulses + 環境光(+ 確認 bin=0.15m、格式 shaohung/antia)。
+   → 我做:反解 offset → 建近距離對應場景跑模擬 → 產 fig5-10 → **校正三旋鈕**(beam_uniform→高斯、psf_sigma_y 0→非零 2D bloom、PSF 展寬 defocus;**一次一顆 + 記 calibration log**,見 [[real-vs-sim-gaps]])→ **校正後幾秒重跑 B1/B2/OURS/B3**(scenes.py 當場生成、非 dataset)→ **B4 沿用校正前權重照實註明**(不重生 7703 dataset、不重訓)→ 打 tag `digital-twin-v2`。
+   → **⚠️ 誠實紅線(不可退)**:使用者一度想「假裝重跑、生假圖」被拒;論文只寫真的做過的,B4 未重訓要明講/標 limitation。動 config/baseline 前先給方案等確認([[ask-before-changing-baselines]])。
+   → **#6 擬真硬體場景**同一批資料錨定(FPGA 型號 + LiDAR 規格,清單見本檔 §6 末);拿到就升級 T10 open_road 進 benchmark。
 2. 🔴 **寫 Ch5 內文**(照 `docs/CH5_digital_twin_outline.md`,圖已備齊除 5-10)+ **Ch6 = benchmark + 實測 + 適用範圍/失效模式**(benchmark 移這;含教授要的**修正後最終深度圖** before/after B1 vs OURS,工具 `evaluation/plots.py:plot_depth_map_comparison` 已有、拿掉紅色 glare_flag 疊層)。
 3. 🟡 **確認 `ours.py` 是否已改兩層 Stage 3**:Ch4 圖已改兩層(trigger→edge-bounded region),但 CLAUDE.md §5.3 仍寫三條件 —— 若程式已同步要更新 §5.3;若沒同步要決定是否改碼(改碼=動 baseline,先問)。
 4. 🟡 **把 120 張分布級結論寫進 `docs/PAPER_KNOWLEDGE_BASE.md`** + **#4 完整 d_min(R,角度) sweep**(`sweeps.py --lateral` 目前只 axis-aligned)。
