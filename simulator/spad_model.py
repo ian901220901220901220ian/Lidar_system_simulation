@@ -74,9 +74,9 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
         rng       : np.random.RandomState; if None, built from config seed
         debug     : print checkpoint stats
         return_clean : also return the noiseless expected histogram (GT/analysis)
-        hr_mask   : (H,W) bool, HR-object pixels. Blooming is gated to these ONLY
-                    (a bright but normal-reflectivity near object must NOT bloom). If
-                    None, fall back to intensity-only gating (peak > bloom_thr).
+        hr_mask   : (H,W) bool, HR-object pixels. Accepted for API compatibility only --
+                    blooming is gated purely on intensity (peak > bloom_thr), since the
+                    bench capture shows non-HR targets bloom too (see the gate comment).
     Returns:
         histogram : (H,W,T) int32
         (if return_clean) expected : (H,W,T) float64 expected counts
@@ -105,17 +105,23 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
         #                brightest qualifying shell. Energy-conserving (each shell blur
         #                redistributes; dim pixels keep their echo). Blur in x only (T fixed).
         peak = signal.max(axis=-1, keepdims=True)                          # (H,W,1)
-        # GATE = HR MATERIAL, not an intensity threshold. An HR object blooms because it is a
-        # retroreflector, regardless of range/brightness -> even a FAR, DIM HR object blooms;
-        # a bright but NORMAL-reflectivity object (e.g. a near pillar) does NOT. (An intensity
-        # gate got this backwards: it blocked the dim far HR cone while a bright normal object
-        # would have passed without the material gate.) Intensity only sets the WIDTH tier
-        # below (brighter HR -> wider PSF), via bloom_thr*{1,10,100}.
-        hr_src = hr_mask[..., None] if hr_mask is not None else np.ones_like(peak, dtype=bool)
+        # GATE = INTENSITY ONLY, no material term. Blooming is a lens/sensor imperfection,
+        # so what spreads is light, not retroreflectivity. The 2026-08 bench capture settles
+        # this: at 3 m the halo grows monotonically with brightness across materials --
+        # matte black 1.5 px/side, white 6.5, retro 8.0 -- so even a plainly non-HR target
+        # blooms, and a bright normal target blooms nearly as hard as the retro one. A
+        # material gate cannot produce that ramp; it is a cliff at rho = 0.7. Intensity sets
+        # both WHETHER a pixel spreads (peak > bloom_thr) and HOW WIDE (tiers below).
+        # `hr_mask` is still accepted for API compatibility but no longer gates.
         shells = ((1.0, 0.5), (10.0, 1.0), (100.0, 1.5))                   # (peak/bloom_thr tier, sigma_multiple)
-        shell_idx = np.where(hr_src, 1, 0).astype(np.int8)                 # every HR pixel blooms >= smallest shell
+        shell_idx = np.zeros(peak.shape, dtype=np.int8)                    # below threshold -> no spread
         for i, (tm, _sm) in enumerate(shells):
-            shell_idx = np.where((peak > bloom_thr * tm) & hr_src, i + 1, shell_idx)
+            shell_idx = np.where(peak > bloom_thr * tm, i + 1, shell_idx)
+        if config.get('bloom_material_gate', False):
+            # Pre-calibration behaviour, kept only so the digital-twin-v1 model can be
+            # reproduced for the before/after comparison. Do not enable for new work.
+            hr_src = hr_mask[..., None] if hr_mask is not None else np.ones_like(peak, dtype=bool)
+            shell_idx = np.where(hr_src, np.maximum(shell_idx, 1), 0).astype(np.int8)
         spread = np.zeros_like(signal)
         for i, (_tm, sm) in enumerate(shells):
             band = np.where(shell_idx == i + 1, signal, 0.0)
@@ -123,8 +129,15 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
                                        mode='constant', cval=0.0) - band)
         signal = signal + spread
     elif sx > 0 or sy > 0:
-        # legacy uniform blur (blooms everything, including weak background)
-        signal = gaussian_filter(signal, sigma=(sy, sx, 0.0), mode='constant', cval=0.0)
+        # CALIBRATED model (bloom_threshold_photons = 0): one fixed lens PSF over the whole
+        # frame. Nothing is gated -- a lens spreads light regardless of what reflected it --
+        # and the halo still grows with source brightness, because a brighter source pushes
+        # more of the PSF wing above the competing background echo. That emergent scaling is
+        # what matched the bench capture across three materials. See docs/CALIBRATION_LOG.md.
+        # Edge replication, not zero padding: the scene does not stop at the FOV border, and
+        # at the calibrated sigma zero padding would darken a ~3*sigma band all the way round.
+        signal = gaussian_filter(signal, sigma=(sy, sx, 0.0),
+                                 mode=('nearest', 'nearest', 'constant'), cval=0.0)
 
     # --- 3. per-pulse, per-bin expected detections lam ---
     lam_signal = signal * config['pdp'] * config['fill_factor']
