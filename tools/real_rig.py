@@ -36,14 +36,23 @@ OBJ_CENTRE_COL = 12.45
 OBJ_CENTRE_ROW = (OBJ_ROWS - 1) / 2.0               # runs from the top edge downward
 
 # --- Materials -----------------------------------------------------------------------
-# Reflectances are reference values for the three physical targets; they are NOT fitted
-# (no intensity data survived the capture, so fitting them would be unconstrained).
+# Pinned by the measured per-target count ratio black : white : HR = 1 : 4 : 12.
+# The "matte black" target came out at rho ~ 0.17 -- dark grey, not optically black --
+# which is what lets it out-return the screen and bloom at all. White and the retro
+# sheeting keep their reference values; the ratio is what the measurement constrains.
 MATERIALS = {
-    "black": dict(rho_specular=0.02, rho_diffuse=0.05, roughness=0.60),
+    "black": dict(rho_specular=0.02, rho_diffuse=0.15, roughness=0.60),
     "white": dict(rho_specular=0.03, rho_diffuse=0.80, roughness=0.50),
     "HR": dict(rho_specular=0.04, rho_diffuse=0.25, roughness=0.05, rho_retro=8.0),
 }
 WALL = dict(rho_specular=0.0, rho_diffuse=0.60, roughness=0.50)   # white projection screen
+
+# Bench photometry. The capture gave count RATIOS only -- no absolute counts, no
+# N_pulses, no ambient measurement -- so the overall gain is a rig nuisance parameter
+# fitted alongside the material ratio, and deliberately NOT carried to SYSTEM_CONFIG
+# (whose optics_constant is anchored to the 28 m wall / Tontini walk instead).
+RIG_OPTICS_CONSTANT = 0.0015   # absorbs the bench's unknown laser power x N_pulses
+RIG_AMBIENT_KCPS = 200.0       # indoor bulb through a narrow 940 nm filter; assumed, not fitted
 
 
 def rig_config(**overrides) -> dict:
@@ -55,6 +64,8 @@ def rig_config(**overrides) -> dict:
         "fov_x_deg": FOV_DEG, "fov_y_deg": FOV_DEG,
         "max_range_m": T * BIN_M,
         "background_z_m": BG_DIST_M,
+        "ambient_kcps": RIG_AMBIENT_KCPS,
+        "bloom_threshold_photons": 0.0,     # single fixed PSF, no gate (see CALIBRATION_LOG)
     })
     cfg.update(overrides)
     return cfg
@@ -62,8 +73,25 @@ def rig_config(**overrides) -> dict:
 
 def rig_optics(**overrides) -> dict:
     cfg = dict(OPTICS_CONFIG)
+    cfg["optics_constant"] = RIG_OPTICS_CONSTANT
     cfg.update(overrides)
     return cfg
+
+
+def target_counts(config=None, optics=None, seed: int = 42) -> dict:
+    """Per-target centre-of-mass count, the quantity the bench reports alongside depth."""
+    from algorithms.base import sliding_window_sum
+    from simulator.histogram import Simulator
+
+    cfg = config or rig_config()
+    interior = (slice(2, 17), slice(9, 16))    # inside the target, clear of the halo edges
+    out = {}
+    for m in MATERIALS:
+        res = Simulator(cfg, optics or rig_optics()).run(
+            rig_scene(m, cfg), rng=np.random.RandomState(seed))
+        s = sliding_window_sum(res.histogram.astype(float), 5)
+        out[m] = float(s[interior].max(axis=-1).mean())
+    return out
 
 
 def rig_scene(material: str, config=None) -> Scene:
