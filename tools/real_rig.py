@@ -15,6 +15,8 @@ calibration log.)
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import numpy as np
 
 from config import OPTICS_CONFIG, SYSTEM_CONFIG
@@ -36,23 +38,49 @@ OBJ_CENTRE_COL = 12.45
 OBJ_CENTRE_ROW = (OBJ_ROWS - 1) / 2.0               # runs from the top edge downward
 
 # --- Materials -----------------------------------------------------------------------
-# Pinned by the measured per-target count ratio black : white : HR = 1 : 4 : 12.
-# The "matte black" target came out at rho ~ 0.17 -- dark grey, not optically black --
-# which is what lets it out-return the screen and bloom at all. White and the retro
-# sheeting keep their reference values; the ratio is what the measurement constrains.
+# Jointly fitted against two independent observable sets: the measured per-target count
+# ratio (black : white : HR = 1 : 4 : 12) and the measured halo widths of the black and
+# white targets. The retro target's halo is held out entirely, as the prediction test.
+# Notes on what moved and why:
+#   - the "matte black" target is really dark grey (rho ~ 0.18). Only that lets it
+#     out-return the screen, which is what makes it bloom at all.
+#   - the retro sheeting's roughness goes 0.05 -> 0.30. At 0.05 its Cook-Torrance
+#     specular spike at normal incidence, not the retro channel, dominated the return
+#     and made it 21x the black target before rho_retro contributed anything. Retro
+#     sheeting has a matte overlay film, not a mirror finish.
 MATERIALS = {
-    "black": dict(rho_specular=0.02, rho_diffuse=0.15, roughness=0.60),
+    "black": dict(rho_specular=0.02, rho_diffuse=0.161, roughness=0.60),
     "white": dict(rho_specular=0.03, rho_diffuse=0.80, roughness=0.50),
-    "HR": dict(rho_specular=0.04, rho_diffuse=0.25, roughness=0.05, rho_retro=8.0),
+    "HR": dict(rho_specular=0.04, rho_diffuse=0.25, roughness=0.30, rho_retro=7.18),
 }
-WALL = dict(rho_specular=0.0, rho_diffuse=0.60, roughness=0.50)   # white projection screen
+# The screen sets the level a halo has to beat, so it is fitted on the black target's
+# halo. Stable plateau: 0.33-0.37 all give the same fit, so this is not a knife edge.
+WALL = dict(rho_specular=0.0, rho_diffuse=0.35, roughness=0.50)
 
 # Bench photometry. The capture gave count RATIOS only -- no absolute counts, no
-# N_pulses, no ambient measurement -- so the overall gain is a rig nuisance parameter
-# fitted alongside the material ratio, and deliberately NOT carried to SYSTEM_CONFIG
-# (whose optics_constant is anchored to the 28 m wall / Tontini walk instead).
-RIG_OPTICS_CONSTANT = 0.0015   # absorbs the bench's unknown laser power x N_pulses
-RIG_AMBIENT_KCPS = 200.0       # indoor bulb through a narrow 940 nm filter; assumed, not fitted
+# N_pulses, no ambient measurement -- so gain and ambient are rig nuisance parameters
+# set to keep the detector near-linear (the measured 12x ratio implies the bench is),
+# and deliberately NOT carried to SYSTEM_CONFIG (anchored to the 28 m wall instead).
+RIG_OPTICS_CONSTANT = 0.0006   # absorbs the bench's unknown laser power x N_pulses
+RIG_AMBIENT_KCPS = 10.0        # indoor bulb through a narrow 940 nm filter; assumed, not fitted
+
+# Calibrated PSF, in rig pixels (1.906 mrad each). Fitted on black + white.
+PSF_SIGMA_X_PX = 5.0
+PSF_SIGMA_Y_PX = 1.0
+
+# The pre-calibration model (tag digital-twin-v1), kept so the before/after comparison
+# can be regenerated rather than remembered.
+V1 = {
+    "materials": {
+        "black": dict(rho_specular=0.02, rho_diffuse=0.05, roughness=0.60),
+        "white": dict(rho_specular=0.03, rho_diffuse=0.80, roughness=0.50),
+        "HR": dict(rho_specular=0.04, rho_diffuse=0.25, roughness=0.05, rho_retro=8.0),
+    },
+    "wall": dict(rho_specular=0.0, rho_diffuse=0.60, roughness=0.50),
+    "config": dict(psf_sigma_x_px=1.5, psf_sigma_y_px=0.0, ambient_kcps=4200.0,
+                   bloom_threshold_photons=30.0, bloom_material_gate=True),
+    "optics": dict(optics_constant=0.047),
+}
 
 
 def rig_config(**overrides) -> dict:
@@ -66,9 +94,23 @@ def rig_config(**overrides) -> dict:
         "background_z_m": BG_DIST_M,
         "ambient_kcps": RIG_AMBIENT_KCPS,
         "bloom_threshold_photons": 0.0,     # single fixed PSF, no gate (see CALIBRATION_LOG)
+        "psf_sigma_x_px": PSF_SIGMA_X_PX,
+        "psf_sigma_y_px": PSF_SIGMA_Y_PX,
     })
     cfg.update(overrides)
     return cfg
+
+
+@contextmanager
+def pre_calibration():
+    """Temporarily restore the digital-twin-v1 model (materials, photometry, PSF, gate)."""
+    global MATERIALS, WALL
+    keep_m, keep_w = MATERIALS, WALL
+    MATERIALS, WALL = V1["materials"], V1["wall"]
+    try:
+        yield rig_config(**V1["config"]), rig_optics(**V1["optics"])
+    finally:
+        MATERIALS, WALL = keep_m, keep_w
 
 
 def rig_optics(**overrides) -> dict:

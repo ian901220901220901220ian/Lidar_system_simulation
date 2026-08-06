@@ -29,30 +29,30 @@ from tools.load_real_depth_image import load_depth_image
 from tools.real_rig import render_depth_bins, rig_config
 from tools.show_real_bloom import BG_BIN, MATERIALS, OBJ_BIN, scene_geometry
 
-# Calibrated PSF, in the bench rig's pixels (1.906 mrad each).
-CAL = dict(psf_sigma_x_px=3.5, psf_sigma_y_px=0.5, bloom_threshold_photons=0.0)
-V1 = dict(psf_sigma_x_px=1.5, psf_sigma_y_px=0.0, bloom_material_gate=True)
 LABELS = {"black": "matte black", "white": "white", "HR": "retroreflective"}
 BIN_LO, BIN_HI = 5, 14
 
 
 def collect() -> dict:
     """Real capture plus the twin rendered before and after calibration."""
+    import tools.real_rig as rr
+
     _, fp = scene_geometry()
     out = {"footprint": fp, "rows": {}}
-    sources = [
-        ("Measured", lambda m: (lambda r: (r["bins"], r["valid"]))(
-            load_depth_image(f"hardware_calibration/{m}_with_bk.png"))),
-        ("Twin, before", lambda m: render_depth_bins(m, rig_config(**V1))[:2]),
-        ("Twin, after", lambda m: render_depth_bins(m, rig_config(**CAL))[:2]),
-    ]
-    for title, fn in sources:
+
+    def record(title, get_bins):
         row = {}
         for mat, _ in MATERIALS:
-            bins, valid = fn(mat)
+            bins, valid = get_bins(mat)
             row[mat] = {"bins": bins, "valid": valid,
                         "bloom": bloom_extents(bins, valid, fp, OBJ_BIN, BG_BIN)}
         out["rows"][title] = row
+
+    record("Measured", lambda m: (lambda r: (r["bins"], r["valid"]))(
+        load_depth_image(f"hardware_calibration/{m}_with_bk.png")))
+    with rr.pre_calibration() as (cfg_v1, opt_v1):
+        record("Twin, before", lambda m: render_depth_bins(m, cfg_v1, opt_v1)[:2])
+    record("Twin, after", lambda m: render_depth_bins(m, rig_config())[:2])
     return out
 
 
