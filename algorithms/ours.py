@@ -11,9 +11,21 @@ Four stages (per-pixel Stage 0-2; cross-channel Stage 3):
   Stage 0  Robust Noise Floor: noise_floor = min(mean(h[:10]), mean(h[-10:]))
            echo_valid_thr = K_sig * noise_floor * cm_size
   Stage 1  Top-2 Echo Search (CoM-domain): S[b]=sum(h[b:b+cm]); top-2 local maxima
-  Stage 2  Distance-Adaptive I_sat (LUT, bit-shift): by peak_1 distance -> N>>2/>>4/>>6
-  Stage 3  Conditional Glare Decision: cond_A (peak saturated) & cond_B (2nd peak not noise)
-           & cond_C (neighbor spatial correlation) -> recover peak_2 (background), glare_flag=1
+  Stage 2  Distance-Adaptive I_sat (LUT, bit-shift): by peak_1 distance -> N>>s per zone
+  Stage 3  TWO-LAYER glare detection and region recovery:
+             Layer 1  trigger  = cond_A & cond_B & cond_C, evaluated per channel
+             Layer 2  from a trigger channel, expand left and right while consecutive
+                      peak_1 bins stay within delta_T; inside that region recover
+                      wherever cond_B holds
+
+Why two layers. A blooming halo is not uniform: its outer channels are dimmer, so
+cond_A cannot clear I_sat there even though those channels are glare. With one
+per-channel test, detection and extent share a single threshold and fight each other --
+raise it and the halo edges are lost, lower it and clean pixels get over-recovered.
+Splitting them removes the conflict: the threshold stays strict because ONE channel
+in the halo is enough to trigger, and geometric continuity carries the recovery out to
+the dim edges, stopping at the real object boundary. "Strict conditions trigger once;
+continuity defines the extent."
 
 Category : PRE_PROCESSING
 Input    : histogram[H, W, T]
@@ -30,7 +42,8 @@ from .base import (AlgorithmBase, AlgorithmCategory, FrameResult,
 from config import bin_to_meter, ALGORITHM_CONFIG
 
 _CYCLE_NS = 10.0          # 100 MHz
-_PIPELINE_DEPTH = 91      # 5.3 fixed pipeline ~91 cycles
+_PIPELINE_DEPTH = 91      # 5.3 fixed front-end pipeline ~91 cycles
+_ROW_SWEEP_CYCLES = 40    # Layer 2: bounded sweep over the row's 32 channels + overhead
 _NEG = -1.0e18            # -inf surrogate (avoids nan comparisons)
 
 
@@ -39,8 +52,11 @@ class OursAdaptiveGlare(AlgorithmBase):
     name = "OURS"
     category = AlgorithmCategory.PRE_PROCESSING
 
-    def __init__(self, config=None):
+    def __init__(self, config=None, two_layer: bool = True):
         p = ALGORITHM_CONFIG['ours']
+        # two_layer=False reproduces the superseded per-channel A&B&C rule, kept only for
+        # the before/after comparison.
+        self.two_layer = two_layer
         self.K_sig = p['K_sig']
         self.cm_size = p['cm_size']
         self.delta_T = p['delta_T_bins']
@@ -139,6 +155,31 @@ class OursAdaptiveGlare(AlgorithmBase):
                                  N >> n2))                           # far zone
         return base.astype(np.float64) + noise_floor
 
+    # ---------- Stage 3, Layer 2 ----------
+    @staticmethod
+    def _expand_regions(trigger, link):
+        """Grow each trigger channel left and right until continuity breaks.
+
+        `link[:, c]` says channels c and c+1 sit on the same surface, so a run of linked
+        channels is one surface and a break is the object edge the sweep must stop at.
+        Growing a trigger in both directions until it hits a break is therefore the same
+        as taking the linked run containing it -- which also settles what happens when a
+        run holds several triggers: it is one region, swept once.
+
+        In hardware this is a bounded pass over the row's 32 channels, not a frame buffer:
+        the whole row's peak_1 bins are produced in the same cycle set.
+        """
+        H, W = trigger.shape
+        # Label the linked runs: a new run starts wherever the link to the left is broken.
+        run_id = np.zeros((H, W), dtype=np.int64)
+        run_id[:, 1:] = np.cumsum(~link, axis=1)
+        n_runs = int(run_id.max()) + 1
+        rows = np.arange(H)[:, None]
+        flat = (run_id + rows * n_runs).ravel()
+        hit = np.zeros(H * n_runs, dtype=bool)
+        np.logical_or.at(hit, flat, trigger.ravel())
+        return hit[flat].reshape(H, W)
+
     # ---------- main ----------
     def process_frame(self, histogram):
         h = histogram.astype(np.float64)
@@ -173,19 +214,24 @@ class OursAdaptiveGlare(AlgorithmBase):
         cond_A = has_peak1 & (p1_count > i_sat)                       # peak bin too bright -> halo candidate
         cond_B = has_peak2 & (p2_val > echo_valid_thr)               # 2nd peak above noise
 
-        # cross-channel: does a neighbor's peak_1.bin hit the same object? (|delta bin| <= delta_T)
-        left_bin = np.roll(p1_bin, 1, axis=1)
-        right_bin = np.roll(p1_bin, -1, axis=1)
-        left_has = np.roll(has_peak1, 1, axis=1)
-        right_has = np.roll(has_peak1, -1, axis=1)
-        G_left = left_has & (np.abs(p1_bin - left_bin) <= self.delta_T)
-        G_right = right_has & (np.abs(p1_bin - right_bin) <= self.delta_T)
-        # boundaries: leftmost looks only right, rightmost only left
-        G_left[:, 0] = False
-        G_right[:, -1] = False
-        cond_C = G_left | G_right
+        # cross-channel continuity: is channel c on the same surface as its neighbour?
+        # link[:, c] joins channels c and c+1, and is the single relation both cond_C and
+        # the Layer-2 expansion are built from.
+        link = np.abs(np.diff(p1_bin, axis=1)) <= self.delta_T         # (H,W-1)
+        link &= has_peak1[:, :-1] & has_peak1[:, 1:]
+        G_left = np.zeros((H, W), dtype=bool); G_left[:, 1:] = link    # linked to c-1
+        G_right = np.zeros((H, W), dtype=bool); G_right[:, :-1] = link  # linked to c+1
+        cond_C = G_left | G_right      # at least one neighbour is on the same surface
 
-        glare = cond_A & cond_B & cond_C                              # (H,W)
+        if self.two_layer:
+            trigger = cond_A & cond_B & cond_C                         # Layer 1
+            region = self._expand_regions(trigger, link)               # Layer 2
+            # Inside a triggered region cond_A is deliberately NOT re-tested: the dim outer
+            # halo is exactly what it cannot clear, and recovering it is the point.
+            glare = region & cond_B
+        else:
+            trigger = cond_A & cond_B & cond_C
+            glare = trigger                                            # superseded rule
 
         # Decision
         depth_bin = np.where(glare, p2_bin, p1_bin)
@@ -209,6 +255,7 @@ class OursAdaptiveGlare(AlgorithmBase):
                 "energy_ratio": energy_ratio,
                 "echo_valid_thr": echo_valid_thr, "i_sat": i_sat,
                 "cond_A": cond_A, "cond_B": cond_B, "cond_C": cond_C,
+                "trigger": trigger,
             },
         )
 
@@ -221,13 +268,15 @@ class OursAdaptiveGlare(AlgorithmBase):
 
     def estimate_latency_us(self, H, W, T):
         # PIPELINE LATENCY (CLAUDE.md 5.3): OURS is a single-pass IN-HISTOGRAM pipeline of
-        # FIXED depth (~_PIPELINE_DEPTH cycles = T-bin scan + Stage 0-3), data-INDEPENDENT
-        # (no sort, no iteration). A pixel's depth is emitted that many cycles after its
-        # histogram streams through, INDEPENDENT of frame size (frame size sets throughput,
-        # captured by FLOPs). ~0.9 us @ 100 MHz - on par with the naive B1 baseline yet
-        # adding background recovery. THE selling point vs the ms-scale post-processors
-        # (B3/B4), which must buffer the whole frame before any output is possible.
-        return _PIPELINE_DEPTH * _CYCLE_NS / 1000.0
+        # FIXED depth (_PIPELINE_DEPTH cycles = T-bin scan + Stage 0-2 + Layer 1),
+        # data-INDEPENDENT (no sort, no iteration). Layer 2 adds a BOUNDED sweep over the
+        # row's 32 channels, whose peak_1 bins are all available in the same cycle set --
+        # so it costs a fixed _ROW_SWEEP_CYCLES, still independent of frame size. Total
+        # ~1.3 us @ 100 MHz. Same order as the naive B1 baseline (0.88 us) while adding
+        # background recovery, and three orders below the post-processors (B3/B4), which
+        # must buffer the whole frame before emitting anything.
+        cycles = _PIPELINE_DEPTH + (_ROW_SWEEP_CYCLES if self.two_layer else 0)
+        return cycles * _CYCLE_NS / 1000.0
 
     def estimate_flops(self, H, W, T):
         # sliding sum O(H*W*T) + top-2 scan O(H*W*T) + per-pixel conditions O(H*W)

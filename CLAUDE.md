@@ -208,7 +208,35 @@ elif d_first_m < 20:  I_sat = N_pulses >> 4    # 6.25%
 else:                 I_sat = N_pulses >> 6    # 1.5%
 # 對應 LiDAR 方程 1/R² 衰減
 
-[Stage 3] Conditional Glare Decision (with spatial correlation)
+[Stage 3] TWO-LAYER Glare Decision (trigger, then edge-bounded region recovery)
+───────────────────────────────────────────────────────────────────────────────
+# 為什麼分兩層:blooming halo 不均勻,外緣較暗 -> cond_A 在那裡過不了門檻,
+# 但那些像素確實是眩光。單層設計讓「偵測」和「範圍」共用一個門檻而互相打架:
+# 拉高就丟掉 halo 邊緣,放低就誤撈乾淨像素。拆開後門檻可以維持嚴格
+# (halo 裡有一個通道觸發就夠),範圍改由幾何連續性決定並停在真正的物體邊界。
+# 「Strict conditions trigger once; continuity defines the extent.」
+
+link[c] = |peak_1[c].bin - peak_1[c+1].bin| <= delta_T   # 通道 c 與 c+1 在同一表面
+
+--- Layer 1: trigger (逐通道,嚴格) ---
+cond_A = peak_1.count > I_sat            # 主峰飽和
+cond_B = peak_2.count > echo_valid_thr   # 次峰非雜訊
+cond_C = link[c-1] OR link[c]            # 至少一側鄰居在同一表面(非孤立雜訊峰)
+trigger[c] = cond_A AND cond_B AND cond_C
+
+--- Layer 2: edge-bounded region recovery ---
+# 從 trigger 通道往左右展開,直到 link 斷掉(= 物體邊界)為止。
+# 等價於取 link 連通分量;同一區域內多個 trigger 視為同一區,只掃一次。
+region = link 連通分量中含有任一 trigger 的那些通道
+for c in region:
+    if cond_B[c]:  depth = peak_2.bin -> meter;  glare_flag = 1   # 撈回背景
+    else:          depth = peak_1.bin -> meter
+# 注意:區域內「不」重測 cond_A —— 暗的外緣正是它過不了的,而撈回它就是目的。
+
+**Latency**:前端固定管線 91 cycles + Layer 2 有界列掃描 40 cycles = 131 cycles
+@100MHz = **1.31 μs**(整列 32 通道的 peak_1 同時建好,故為固定成本,與 frame 大小無關)。
+
+(以下為單層舊版,已被上述取代;`OursAdaptiveGlare(two_layer=False)` 仍可重現)
 ───────────────────────────────────────────────────────────────
 # 重要: 32 channel 的 peak_1.bin 是一整個 row 同時建好的
 # 所以 Stage 3 的鄰居比較不會增加 latency
@@ -252,11 +280,11 @@ energy_ratio = peak_2.count / peak_1.count  # 計算但暫不用於決策
 **可調參數**(全部放 config):
 - `K_sig` (預設 4)
 - `cm_size` (預設 5)
-- `delta_T` (預設 2 bins)
+- `delta_T` (預設 2 bins;同時是 cond_C 與 Layer 2 展開的連續性判準)
 - 距離 zone 切分點 (預設 10m, 20m)
 
 **FLOPs 估計**:O(H × W × T) sliding sum + O(H × W) 條件比較
-**Latency 估計**:fixed pipeline ~91 cycles @ 100MHz = 0.91 μs per pixel
+**Latency 估計**:fixed pipeline 91 + 40 cycles @ 100MHz = 1.31 μs (見 Stage 3 兩層說明)
 
 ---
 
