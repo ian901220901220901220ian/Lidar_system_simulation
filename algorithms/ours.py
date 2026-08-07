@@ -226,11 +226,13 @@ class OursAdaptiveGlare(AlgorithmBase):
         if self.two_layer:
             trigger = cond_A & cond_B & cond_C                         # Layer 1
             region = self._expand_regions(trigger, link)               # Layer 2
+
             # Inside a triggered region cond_A is deliberately NOT re-tested: the dim outer
             # halo is exactly what it cannot clear, and recovering it is the point.
             glare = region & cond_B
         else:
             trigger = cond_A & cond_B & cond_C
+            region = trigger
             glare = trigger                                            # superseded rule
 
         # Decision
@@ -255,7 +257,7 @@ class OursAdaptiveGlare(AlgorithmBase):
                 "energy_ratio": energy_ratio,
                 "echo_valid_thr": echo_valid_thr, "i_sat": i_sat,
                 "cond_A": cond_A, "cond_B": cond_B, "cond_C": cond_C,
-                "trigger": trigger,
+                "trigger": trigger, "region": region,
             },
         )
 
