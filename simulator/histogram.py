@@ -21,7 +21,7 @@ import numpy as np
 
 from .geometry import make_intrinsics, raycast_scene, RaycastResult, Intrinsics
 from .optics import compute_received_photons
-from .spad_model import simulate_histogram
+from .spad_model import bloom_contamination, simulate_histogram
 from .ground_truth import build_ground_truth, hr_pixel_mask, GroundTruth
 from .scene import Scene
 
@@ -68,7 +68,12 @@ class Simulator:
         hr_mask = hr_pixel_mask(scene, rc)
         hist, expected = simulate_histogram(rc, received, self.config, rng=rng,
                                             debug=debug, return_clean=True, hr_mask=hr_mask)
-        gt = build_ground_truth(scene, rc, self.config) if with_ground_truth else None
+        # Glare GT comes from the rendered light itself, so it tracks the same PSF the
+        # histogram was built with rather than a separate geometric assumption.
+        gt = None
+        if with_ground_truth:
+            contamination = bloom_contamination(rc, received, self.config)
+            gt = build_ground_truth(scene, rc, self.config, contamination=contamination)
 
         return SimulationResult(
             histogram=hist,

@@ -167,6 +167,40 @@ def simulate_histogram(rc: RaycastResult, received, config, rng=None,
     return histogram
 
 
+def bloom_contamination(rc: RaycastResult, received, config):
+    """(H, W) how much of a pixel's light arrived from a surface at a different range.
+
+    Returned as a ratio against the pixel's own echo, so it is scale-free: 0 means the
+    pixel sees only its own surface, 1 means the intruding light is as strong as it.
+
+    This is the honest basis for "is this pixel glare-affected": it is computed from the
+    very same PSF the renderer applies, so the ground-truth mask cannot drift away from
+    what was actually rendered, and it scales with brightness on its own -- a dim target
+    contaminates a couple of pixels, a retroreflector reaches across tens. The predecessor
+    dilated the HR-material mask by 3*psf_sigma, which both assumed only HR surfaces bloom
+    (the bench capture disproved that) and grew to a fixed +-21 px once the PSF was
+    calibrated, regardless of how bright anything was.
+    """
+    signal = _build_signal_volume(rc, received, config)                    # (H,W,T) pre-PSF
+    sx, sy = config['psf_sigma_x_px'], config['psf_sigma_y_px']
+    if sx <= 0 and sy <= 0:
+        return np.zeros(signal.shape[:2])
+    blurred = gaussian_filter(signal, sigma=(sy, sx, 0.0),
+                              mode=('nearest', 'nearest', 'constant'), cval=0.0)
+
+    # The pixel's own echo occupies the bins around its own surface; anything the PSF
+    # brought in lands elsewhere in time, because a different range is a different bin.
+    own_bin = np.argmax(signal, axis=-1)                                   # (H,W)
+    T = signal.shape[-1]
+    guard = max(1, int(np.ceil(config['laser_pulse_width_ns'] / config['bin_width_ns'])))
+    bins = np.arange(T)[None, None, :]
+    own_window = np.abs(bins - own_bin[..., None]) <= guard
+
+    own = np.where(own_window, signal, 0.0).max(axis=-1)
+    foreign = np.where(own_window, 0.0, blurred).max(axis=-1)
+    return foreign / np.maximum(own, 1e-12)
+
+
 def _print_spad_debug(histogram, expected, lam, rc, config, dead_bins):
     """Print SPAD checkpoint stats: saturation, pile-up, ambient floor."""
     N_pulses = config['laser_pulses']

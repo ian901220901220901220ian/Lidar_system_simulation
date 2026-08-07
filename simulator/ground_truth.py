@@ -75,7 +75,8 @@ def hr_pixel_mask(scene: Scene, rc: RaycastResult, thr: float = 0.7) -> np.ndarr
     return (present & is_hr_mat[None, None, :]).any(axis=-1)
 
 
-def build_ground_truth(scene: Scene, rc: RaycastResult, config) -> GroundTruth:
+def build_ground_truth(scene: Scene, rc: RaycastResult, config,
+                       contamination=None) -> GroundTruth:
     """
     Build GroundTruth from a Scene and a RaycastResult.
 
@@ -83,6 +84,8 @@ def build_ground_truth(scene: Scene, rc: RaycastResult, config) -> GroundTruth:
         scene  : Scene
         rc     : RaycastResult (from geometry.raycast_scene)
         config : SYSTEM_CONFIG
+        contamination : (H,W) foreign-light ratio from spad_model.bloom_contamination.
+                 Sets is_glare_affected; without it a geometric HR halo is used instead.
     """
     ids = rc.material_id             # (H, W, R)
     t = rc.t_hit                     # (H, W, R)
@@ -128,12 +131,20 @@ def build_ground_truth(scene: Scene, rc: RaycastResult, config) -> GroundTruth:
     nlen = np.linalg.norm(n_sum, axis=-1, keepdims=True)
     surface_normal = n_sum / (nlen + 1e-12)
 
-    # is_glare_affected: any pixel containing an HR surface + line-scan blooming horizontal halo
-    hr_present = hr_pixel_mask(scene, rc)                                              # (H,W) shared HR gate
-    hx = int(np.ceil(3 * config['psf_sigma_x_px']))
-    hy = int(np.ceil(3 * config['psf_sigma_y_px']))
-    struct = np.ones((2 * hy + 1, 2 * hx + 1), dtype=bool)
-    is_glare_affected = binary_dilation(hr_present, structure=struct)
+    # is_glare_affected: the pixel's own echo is meaningfully contaminated by light the
+    # PSF brought in from a surface at another range. Derived from what was actually
+    # rendered (see spad_model.bloom_contamination), so the extent scales with source
+    # brightness instead of being a fixed dilation of the HR-material mask.
+    if contamination is not None:
+        is_glare_affected = contamination >= config.get('glare_contamination_frac', 0.10)
+    else:
+        # No rendered signal available (GT-only callers): fall back to the geometric
+        # HR halo. Kept so build_ground_truth stays usable on its own.
+        hr_present = hr_pixel_mask(scene, rc)
+        hx = int(np.ceil(3 * config['psf_sigma_x_px']))
+        hy = int(np.ceil(3 * config['psf_sigma_y_px']))
+        struct = np.ones((2 * hy + 1, 2 * hx + 1), dtype=bool)
+        is_glare_affected = binary_dilation(hr_present, structure=struct)
 
     return GroundTruth(
         true_distance=true_distance,
