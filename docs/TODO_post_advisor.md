@@ -1,4 +1,4 @@
-# TODO — 與教授討論後的結論（2026-06-10；進度更新 2026-06-19）
+# TODO — 專案待辦（唯一優先序清單；源自 2026-06-10 教授討論，進度更新 2026-08-07）
 
 > 來源:與教授討論報告後的 8 點結論。
 > 每點:**結論** → **具體 TODO** → **我的想法**(含風險與作法建議)→ **影響範圍**。
@@ -6,22 +6,51 @@
 
 ---
 
-## 🔜 下一步主線（更新 2026-06-22）
+## 🔜 下一步主線（更新 2026-08-07）
 
-✅ **120 張 data_preview 全面評估 — 已完成**(`tools/eval_preview.py`):120 張 × 5 演算法、common-valid 評分、按 type 聚合 → `results/preview_eval_by_type.csv`+`preview_eval_overall.csv`+`figures/preview_by_type.png`。分布級重現三軸三贏:overall OURS recall 0.73、B3 best rmse 1.13/recall 0.79、B4 best mIoU 0.95/ghost 197;T4/T11 眩光遮蔽:OURS 0.73–0.79、B3 0.50–0.88、B4 0.33–0.38。
-✅ **#5 radar(五角總圖)— 已完成**:`evaluation.plots.radar_chart()`,5 軸(Latency/FLOPs/Depth RMSE/mIoU/BG Recall,移除 ghost-free),全軸外圈=越好 → `figures/radar_performance.png`。
+> **本節是唯一的優先序清單。** 2026-08 實機校正把 forward model 改寫了(見 `docs/CALIBRATION_LOG.md` +
+> 記憶 [[forward-model-v3-bench-calibrated]]),**所有 benchmark 數字失效**,重建是現在的主線。
 
-**🔜 接下來(建議序,更新 2026-07-27)**
-0. 🟢 **論文製圖大推進 ✅**(2026-07-25):Ch2(2.2-2.5)、Ch3(3.1/3.2)、**Ch4 修訂**(Stage 3 改兩層→fig4-3/4-6/4-7/4-8)、**Ch5 全 14 圖**(7 draw.io `figures/ch5_figures.drawio` + 6 Python `plots/fig5_*.py`;5-10 blocked)完成。**交付政策=drawio-only**(見 [[thesis-figures-drawio-only]])、**字要大**(見 [[thesis-figure-fonts]])。Ch5 大綱 `docs/CH5_digital_twin_outline.md`。詳見 [[ch5-digital-twin-figures]]。
-1. 🔴 **fig5-10 sim-vs-real @2.889m 校正(量測工具鏈已備妥,等使用者量測)**。實機 GUI 已改好存 CSV(`FocusTrace.m` Save Count & Distance,見 [[focustrace-measurement-tool]])、loader `tools/load_real_capture.py` 已驗、**tag `digital-twin-v1` 已凍結校正前版**。**量測場景**=S2 單物 @2.889m + 白屏 @~4.5m,3 材質(normal白/normal黑/HR反光貼條)同尺寸懸空。使用者回來會給:白/黑/HR **三張 CSV + GT** + 物體尺寸 + 白屏準確距離 + 每幀 N_pulses + 環境光(+ 確認 bin=0.15m、格式 shaohung/antia)。
-   → 我做:反解 offset → 建近距離對應場景跑模擬 → 產 fig5-10 → **校正三旋鈕**(beam_uniform→高斯、psf_sigma_y 0→非零 2D bloom、PSF 展寬 defocus;**一次一顆 + 記 calibration log**,見 [[real-vs-sim-gaps]])→ **校正後幾秒重跑 B1/B2/OURS/B3**(scenes.py 當場生成、非 dataset)→ **B4 沿用校正前權重照實註明**(不重生 7703 dataset、不重訓)→ 打 tag `digital-twin-v2`。
-   → **⚠️ 誠實紅線(不可退)**:使用者一度想「假裝重跑、生假圖」被拒;論文只寫真的做過的,B4 未重訓要明講/標 limitation。動 config/baseline 前先給方案等確認([[ask-before-changing-baselines]])。
-   → **#6 擬真硬體場景**同一批資料錨定(FPGA 型號 + LiDAR 規格,清單見本檔 §6 末);拿到就升級 T10 open_road 進 benchmark。
-2. 🔴 **寫 Ch5 內文**(照 `docs/CH5_digital_twin_outline.md`,圖已備齊除 5-10)+ **Ch6 = benchmark + 實測 + 適用範圍/失效模式**(benchmark 移這;含教授要的**修正後最終深度圖** before/after B1 vs OURS,工具 `evaluation/plots.py:plot_depth_map_comparison` 已有、拿掉紅色 glare_flag 疊層)。
-3. 🟡 **確認 `ours.py` 是否已改兩層 Stage 3**:Ch4 圖已改兩層(trigger→edge-bounded region),但 CLAUDE.md §5.3 仍寫三條件 —— 若程式已同步要更新 §5.3;若沒同步要決定是否改碼(改碼=動 baseline,先問)。
-4. 🟡 **把 120 張分布級結論寫進 `docs/PAPER_KNOWLEDGE_BASE.md`** + **#4 完整 d_min(R,角度) sweep**(`sweeps.py --lateral` 目前只 axis-aligned)。
+### 🔴 P0 — benchmark 重建鏈（必須照順序）
+1. **定 K_sig 並裝機**。已用修好的 GT 遮罩重掃:2.5 → **建議 2.0**(S2 recall 0.68→0.95、rmse 4.58→2.02;
+   1.8 的 rmse 略低但 over-rec 多 20%)。**等使用者點頭**。見 [[k-sig-retune-pending]]。
+2. **重調 B3 參數**(`I_thr_ratio` / `msac_inlier_thr_m` / `plane_front_tol_m` / `recover_bg_frac` /
+   `obj_keep_ratio` / `open_radius_px`)。halo 寬了 ~4.6 倍,舊值全是對窄 halo 調的。
+3. **重跑 benchmark**:`runner --all` → `report --with-plots`(Excel 別開著 csv)。
+   **B4 沿用校正前權重**(既定決策,論文須明確註明;不重生 7703 dataset、不重訓)。
+4. **打 tag `digital-twin-v2`**,並在 `docs/CALIBRATION_LOG.md` 補上最終 benchmark。
 
-**dead-time 已定案**:維持 **20ns**(不改 config、不重跑 benchmark;使用者 2026-07-25 確認)。**不動 benchmark / baseline**:本批全是論文圖與文件,沒改 forward model / config / 演算法 → benchmark.csv 仍是 2026-06-16 那次、依然最新。
+### 🔴 P1 — 校正留下的未決問題
+5. **`scenes.py` 的 HR 材質 roughness 要不要比照 rig 改 0.05→0.30?** rig 校正發現 0.05 讓
+   Cook-Torrance 鏡面尖峰暴衝、HR 的亮度**根本不是來自 retro 通道**。目前只改在 `tools/real_rig.py`,
+   `HR_SIGN`/`HR_CONE`/`RETRO` 仍是舊值。**改了會再動一次 benchmark → 先問**。
+6. **Excel 的 FOV 21.9°×18.3° 與推導的 3.49° 差約 6 倍** → 待使用者釐清(接收鏡頭全 FOV vs 實際掃描範圍?)。
+7. **近距場景**:`i_sat_shifts` 的 **near zone(<4.1 m)完全沒被 S1–S6 約束**(0 個像素),目前是物理外推。
+   實機目標就在 3.0 m → 需要一個近距場景才能重掃。可與 #6 擬真硬體場景合併。
+
+### 🟡 P2 — 已識別的模型缺口（誠實記錄,不急著修）
+8. **HR 垂直 halo**:實測 7 px、模型只有 2 px。水平服從高斯律、垂直不服從 → 疑似高通量下的**列間串擾**,
+   是另一個機制。3 個資料點不夠擬合,列為 Ch5 效度威脅 + future work。
+9. **`beam_uniform=True` 仍未改**(非均勻光束)。深度圖對光束剖面只有弱約束、且與 PSF 寬度互相補償,
+   刻意不從這批資料擬合。要改需要 per-pixel count 資料。
+10. **σ 的角度 vs 像素換算**:目前用角度換算(×1.394)。但強烈的各向異性(σy≪σx)反而暗示水平展延
+    可能是 **32 通道間的電性串擾**(那就該按像素換算)。本批資料無法區分,已量化兩者下游差異。
+
+### 🟡 P3 — 論文
+11. **寫 Ch5 內文**(`docs/CH5_digital_twin_outline.md`,**14 圖已全部完成**,fig5-10 於 2026-08-07 解鎖)。
+    §5.7 要加校正一節 + 效度威脅(#8/#9/#10 + 「B4 沿用校正前權重」)。
+12. **Ch6 = benchmark + 實測 + 適用範圍/失效模式**(含教授要的**修正後最終深度圖** before/after)。
+    **等 P0 完成才有數字可寫。**
+13. **報告敘事全面重寫**:三軸三贏的**數字**全部失效;`docs/PAPER_KNOWLEDGE_BASE.md`、`REPORT.md` §3、
+    所有 PPTX 產生器都要依新數字重來。
+
+### 🟢 P4 — 順手
+14. **#2 術語**:全專案 `hardware-reducible` → `hardware-friendly`(CLAUDE.md、舊 `build()` 44 頁版、
+    `tools/report_stage1_figures.py` 圖標題)。
+15. **#4 完整 d_min(R, 角度) sweep**(`sweeps.py --lateral` 目前只有 axis-aligned)。
+
+**已完成不再列**:#1 veiling、#1b optics 重校、#3 BRDF 圖、#5 radar、#8 取消 S6 sweep、120 張評估、
+Ch2/Ch3/Ch4/Ch5 全部論文圖、2026-08 實機校正與 OURS 兩層版。
 
 ---
 

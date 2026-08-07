@@ -47,7 +47,7 @@ project/
 │   ├── b2_oscfar.py           # B2: OS-CFAR (classic detection)
 │   ├── ours.py                # OURS: Adaptive Glare Detection + Multi-Echo (主角)
 │   ├── b3_udf.py              # B3: UDF (Xie 2025) point cloud post-processing
-│   └── b4_pointnet.py         # B4: PointNet-based DL post-processing
+│   └── b4_unet.py             # B4: mini U-Net DL post-processing (§5.5;非 PointNet)
 ├── training/
 │   ├── __init__.py
 │   ├── dataset.py             # 訓練資料生成器 (給 B4 用)
@@ -65,7 +65,7 @@ project/
 │   ├── test_b2_oscfar.py
 │   ├── test_ours.py
 │   ├── test_b3_udf.py
-│   └── test_b4_pointnet.py
+│   └── test_b4_unet.py
 └── results/                   # 輸出圖表與 .csv 數據
 ```
 
@@ -278,10 +278,11 @@ energy_ratio = peak_2.count / peak_1.count  # 計算但暫不用於決策
 同深度、橫向相鄰的兩個 HR 物體,當間距 d 小於系統角解析度時會被合併。這是**橫向解析度極限**,用 §7 的 resolution sweep 場景量化 `d_min(R)`。
 
 **可調參數**(全部放 config):
-- `K_sig` (預設 4)
+- `K_sig` (現 2.5,**2026-08 重掃建議 2.0**,見 STATUS)
 - `cm_size` (預設 5)
 - `delta_T` (預設 2 bins;同時是 cond_C 與 Layer 2 展開的連續性判準)
-- 距離 zone 切分點 (預設 10m, 20m)
+- 距離 zone 切分點 (**4.125 / 11.625 m** = bin 11 / 31,見 fig4-6)
+- `i_sat_shifts` (**[3, 4, 4]**,2026-08 重掃;near zone 未被 S1–S6 約束)
 
 **FLOPs 估計**:O(H × W × T) sliding sum + O(H × W) 條件比較
 **Latency 估計**:fixed pipeline 91 + 40 cycles @ 100MHz = 1.31 μs (見 Stage 3 兩層說明)
@@ -453,6 +454,11 @@ SYSTEM_CONFIG = {
     'dead_time_ns': 20.0,        # non-paralyzable dead-time
     'pdp': 0.01,                 # photon detection probability (lowered 0.05->0.01 for de-saturation; see STATUS)
     'fill_factor': 0.3,
+    # --- Lens PSF (2026-08 實機校正;單一固定高斯,不 gate 不分層) ---
+    'psf_sigma_x_px': 6.97,      # 9.53 mrad
+    'psf_sigma_y_px': 1.39,      # 1.91 mrad(舊值 0 已被實機推翻)
+    'bloom_threshold_photons': 0.0,   # 0 = 整幀一次卷積
+    'glare_contamination_frac': 0.20, # GT is_glare_affected 門檻
     
     # --- Ambient ---
     'ambient_kcps': 3000.0,
@@ -468,11 +474,12 @@ SYSTEM_CONFIG = {
 
 ALGORITHM_CONFIG = {
     'ours': {
-        'K_sig': 4.0,
+        'K_sig': 2.5,             # 2026-08 重掃建議 2.0(尚未裝機)
         'cm_size': 5,
-        'delta_T_bins': 2,
-        'zone_short_max_m': 10.0,
-        'zone_mid_max_m': 20.0,
+        'delta_T_bins': 2,        # 同時是 Stage 3 Layer 2 展開的連續性判準
+        'zone_short_max_m': 4.125,   # bin 11
+        'zone_mid_max_m': 11.625,    # bin 31
+        'i_sat_shifts': [3, 4, 4],
     },
     'oscfar': {
         'N_train': 16,
@@ -486,7 +493,7 @@ ALGORITHM_CONFIG = {
         'ellipse_sigma_mult': 2.5,
         'knn_neighbors': 20,
     },
-    'b4_pointnet': {
+    'b4_pointnet': {   # key 名沿用歷史,實際模型是 mini U-Net(§5.5)
         'hidden_dim': 256,
         'lr': 1e-3,
         'epochs': 50,
@@ -650,7 +657,7 @@ python -m evaluation.plots --from results/benchmark.csv
 10. `algorithms/ours.py` + `tests/test_ours.py`(主角,Stage 0-3 完整)
 11. `algorithms/b2_oscfar.py` + `tests/test_b2_oscfar.py`
 12. `algorithms/b3_udf.py` + `tests/test_b3_udf.py`(需 point cloud)
-13. `algorithms/b4_pointnet.py`(架構先寫好,訓練放後面)
+13. `algorithms/b4_unet.py`(架構先寫好,訓練放後面)
 
 階段三:訓練 B4
 14. `training/dataset.py`(用 simulator 生成訓練資料)

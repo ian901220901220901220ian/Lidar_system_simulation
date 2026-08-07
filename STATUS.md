@@ -4,7 +4,15 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-07-27** — **實機量測工具鏈 + digital-twin 版本凍結(fig5-10 前置)**。**(A) 改實機 GUI `Downloads/the last version for pointclould and RP/FocusTrace.m`**(repo 外,見記憶 [[focustrace-measurement-tool]]):新增 **Save Count & Distance** 按鈕(一次獨立重讀 FPGA、同幀抽 distance code + CM count、依 `edit7=n_accum` 取 N 張**平均**降噪、存帶時間戳 `./capture/frame_*.csv` long/tidy 每 pixel 一列);Save PNG 檔名加時間戳;移除 ROW FET/3D PointCloud/Cursor;**修好 row/col 對調 bug**(依 `reshape(v,32,32).'` → row=floor((p-1)/32)+1)。bit 格式(shaohung 21:32/5:20、antia 22:32/4:21/1:3)、距離換算 **0.15 m/bin(1ns)** 取自 `realtime_V4.m:113`。**(B) 新增 loader `tools/load_real_capture.py`**(commit `582c867`):讀 capture CSV → `depth[32,32]`+`count[32,32]`、從已知距離反解 offset、4-panel 預覽圖;假資料驗過(offset 誤差 6mm)。**(C) 打 tag `digital-twin-v1`**(在 `582c867`,凍結校正前 forward model:beam_uniform / psf_sigma_y=0 / optics_constant 0.047 / ambient 4200)→ 校正後為 v2。**(D) 決策**:實機量測 **S2 單物 @2.889m + 白屏 @~4.5m,3 材質(normal白/normal黑/HR反光貼條)同尺寸懸空**;使用者觀察實機 vs 模擬「差蠻多」三主因=**非均勻光束(beam_uniform=True 錯)/ 垂直方向也 bloom(psf_sigma_y=0 錯)/ 透鏡聚焦不完美**(見 [[real-vs-sim-gaps]])。**⚠️ 誠實紅線**:使用者一度想「假裝重跑、生假圖」被拒 → 導向誠實低成本路徑:校正後 S1–S6 由 `scenes.py` 當場生成、幾秒重跑 B1/B2/OURS/B3;**B4 沿用校正前權重(照實註明,不重生 7703 dataset、不重訓)**。**下一步=使用者量測回來給 白/黑/HR 三張 CSV + GT + 物體尺寸/白屏距離/N_pulses/環境光 → 做 fig5-10 校正(改高斯光束/y-bloom/PSF,一次一顆旋鈕+記 calibration log)→ v2 tag**。
+> 最後更新:**2026-08-07** — **🔴 實機校正 → forward model v3 + OURS 兩層版(benchmark 全面失效待重建)**。
+> **(A) 實機深度圖無損還原**:`hardware_calibration/` 三張 PNG(黑/白/HR 同 GT)→ `tools/load_real_depth_image.py`。是 MATLAB **jet(256)、clim [0,25] bins** 的 nearest-neighbour 渲染,每格精確還原成整數 bin(殘差 ≤4/255);軸為 `xlim=[1,32]`(涵蓋像素中心,外圈半格被裁)。還原背景=12 bins=4.500 m,對上實測白屏 4.547 m ✓。**角度尺度自行推導**(黑色目標垂直零展延 → 19 列=真實角高 → **IFOV 1.9059 mrad/px、FOV 3.49°**),預測寬度 8.92 欄 vs 手繪 GT 紅框 9.17 欄 ✓。⚠️ **Excel 記的 FOV 21.9°×18.3° 差約 6 倍,待使用者釐清**。
+> **(B) forward model 三處被實機推翻並重校**(完整記錄 `docs/CALIBRATION_LOG.md`,**取代 [[forward-model-v2]]**):① **blooming 材質 gate 移除**(消光黑也暈開 1.54 px,ρ=0.7 的懸崖做不出連續斜坡);② **強度分層 shells → 單一固定高斯 PSF**(分層倍率上限 3×,但實測白/黑 = 4.25×);③ **σx 1.5→6.97 px、σy 0→1.39 px**(rig 5.0/1.0 px × 角度換算 1.394)。**HR roughness 0.05→0.30 是關鍵發現**:舊值讓 Cook-Torrance 鏡面尖峰在正對入射暴衝,**即使 rho_retro 歸零 HR 仍比黑亮 21×** → HR 的亮度根本不是來自 retro 通道。聯合擬合(count 比 1:4:12 + 黑/白 halo,**HR 完全留出**)→ count 1:4.0:12.0 ✓、halo 1.54/6.54 ✓、**HR 預測 9.04 px 落在實測 6.0~≥9.1 區間** ✓。
+> **(C) OURS 換成兩層 Stage 3**(照 Ch4 fig4-7):Layer 1 trigger = A∧B∧C 逐通道嚴格;Layer 2 從 trigger 沿列展開至 `|Δb1|>ΔT` 邊界,區域內**不重測 cond_A**、只看 cond_B。實作 = `link` 連通分量。**latency 0.91→1.31 μs**(91+40 cycles,對上 fig4-3)。`two_layer=False` 可重現舊版。
+> **(D) I_sat 重掃**(`tools/sweep_isat_shifts.py`):zone 邊界改 fig4-6 的 **4.125/11.625 m**(bin 11/31),`i_sat_shifts [3,4,5]→[3,4,4]`。**far zone 沒延續 1/R² 階梯**(它的約束是「不要對 28m 牆誤觸發」);**near zone 完全沒被 S1–S6 約束**(0 個像素 <4.1m),依物理外推。
+> **(E) GT `is_glare_affected` 重做**:HR 遮罩膨脹 3σ → **`spad_model.bloom_contamination`**(PSF 從別的距離帶進來的光 ÷ 自身回波),門檻 `glare_contamination_frac=0.20`。舊遮罩在 S3 **漏掉 8%**(非 HR 人體柱的 halo)。新遮罩四場景涵蓋 B1 錯誤 **100%**,誤含乾淨像素 26/51/17/30% → **16/29/12/20%**。
+> **(F) 診斷定案**:RMSE 大是**槓桿臂**不是精度(S2 物體 4.75m/牆 28.2m → 每個未撈回像素錯 23.5m;OURS 答對的 96.3% 精度 **0.202 m**)。未撈回像素**只有 cond_B 不過(0%)**,Layer2/cond_A/cond_C 全 100%。牆回波還在(底噪 2.20 倍)但 `echo_valid_thr=1312` 要 2.5 倍。**牆在物體旁變暗 = 透鏡 PSF,不是 pile-up**(死區窗只回看 8 bin,bloom 隔 62 bin):物體遮住牆 → 該時間 bin 在物體內是 0 → PSF 把鄰近牆像素跟這個洞平均(2px 處 0.89×,20px 恢復 1.00×)。**這是 blooming 的鏡像:光往外暈,陰影也往外暈。**
+> **⏳ 未決(下次第一件事)**:**K_sig 未裝**(修好遮罩後重掃:2.5→**建議 2.0**,S2 rec 0.68→0.95 / rmse 4.58→2.02;1.8 亦佳)。**benchmark.csv 全面失效**(§1 表格是舊模型)。B3 未重調。B4 依既定決策不動。
+> 之前更新:**2026-07-27** — **實機量測工具鏈 + digital-twin 版本凍結(fig5-10 前置)**。**(A) 改實機 GUI `Downloads/the last version for pointclould and RP/FocusTrace.m`**(repo 外,見記憶 [[focustrace-measurement-tool]]):新增 **Save Count & Distance** 按鈕(一次獨立重讀 FPGA、同幀抽 distance code + CM count、依 `edit7=n_accum` 取 N 張**平均**降噪、存帶時間戳 `./capture/frame_*.csv` long/tidy 每 pixel 一列);Save PNG 檔名加時間戳;移除 ROW FET/3D PointCloud/Cursor;**修好 row/col 對調 bug**(依 `reshape(v,32,32).'` → row=floor((p-1)/32)+1)。bit 格式(shaohung 21:32/5:20、antia 22:32/4:21/1:3)、距離換算 **0.15 m/bin(1ns)** 取自 `realtime_V4.m:113`。**(B) 新增 loader `tools/load_real_capture.py`**(commit `582c867`):讀 capture CSV → `depth[32,32]`+`count[32,32]`、從已知距離反解 offset、4-panel 預覽圖;假資料驗過(offset 誤差 6mm)。**(C) 打 tag `digital-twin-v1`**(在 `582c867`,凍結校正前 forward model:beam_uniform / psf_sigma_y=0 / optics_constant 0.047 / ambient 4200)→ 校正後為 v2。**(D) 決策**:實機量測 **S2 單物 @2.889m + 白屏 @~4.5m,3 材質(normal白/normal黑/HR反光貼條)同尺寸懸空**;使用者觀察實機 vs 模擬「差蠻多」三主因=**非均勻光束(beam_uniform=True 錯)/ 垂直方向也 bloom(psf_sigma_y=0 錯)/ 透鏡聚焦不完美**(見 [[real-vs-sim-gaps]])。**⚠️ 誠實紅線**:使用者一度想「假裝重跑、生假圖」被拒 → 導向誠實低成本路徑:校正後 S1–S6 由 `scenes.py` 當場生成、幾秒重跑 B1/B2/OURS/B3;**B4 沿用校正前權重(照實註明,不重生 7703 dataset、不重訓)**。**下一步=使用者量測回來給 白/黑/HR 三張 CSV + GT + 物體尺寸/白屏距離/N_pulses/環境光 → 做 fig5-10 校正(改高斯光束/y-bloom/PSF,一次一顆旋鈕+記 calibration log)→ v2 tag**。
 > 之前更新:**2026-07-25** — **論文製圖大推進(Ch4 修訂 + Ch5 全 14 圖)**。**(A) 交付政策改 drawio-only**:論文圖只留 `.drawio`,不再匯出/版控 PDF/PNG(已 `git rm` 掉 18 個 fig2-*/fig3-*/fig4-* 匯出檔;Python 資料圖例外,腳本+pdf/png 進版控如 smoke_test)。見記憶 [[thesis-figures-drawio-only]]。**(B) Ch4 演算法圖改版**:Stage 3 從「逐像素三條件」改「兩層:嚴格觸發→edge-bounded 區域展開」→ fig4-3(S3 兩格)、fig4-6(I_sat 邊界 4.1/11.6m=bin11/31、階高 N>>s/(s+1)/(s+2)、加 T_noise 基線)、**fig4-7 整張重畫成兩層流程**、fig4-8(加 Recovered-region/Trigger channel/Expand/Edge);fig4-1/4-2/4-4/4-5 未動(commit `69d3f9e`)。**(C) Ch5「高保真數位孿生平台」大綱 `docs/CH5_digital_twin_outline.md`(~15 頁 15 節)+ 14 張圖**:draw.io 7 張(`figures/ch5_figures.drawio` 7 分頁:5-1 管線/5-2 座標光追/5-3 子光線/5-6 SPAD鏈**2×3蛇形**/5-7 死區觸發/5-8 blooming PSF/5-13 六場景俯視,全字 **24**)+ Python 6 張(`plots/fig5_*.py`+`figures/*.{pdf,png}`,**大字大圖**共用 `plots/ch5_style.py`:5-4 BRDF三通道/5-5 強度分解/5-9 GT分層/5-11 bloom check⭐/5-12 ambient退化/5-14 GT montage,全用模擬器真公式)。**5-10 sim-vs-real @2.889m ⏳ blocked**(等使用者實機 count/depth 資料,清單見 `docs/CH5_digital_twin_outline.md` §5.7 + TODO)。**決策**:dead-time **維持 20ns**(不重跑 benchmark)、**benchmark 移 Ch6**(Ch5 純平台)、觸發公式=`spad_model.py:143` **死區窗版** `P=(1−e^−λ)·e^−C, C=Σ 死區窗內`(非 first-photon 全歷史;已修 Ch5 大綱)、Q3 實機偏移只在 future work 輕帶、教授要「修正後最終深度圖」(非紅點遮罩)→ 放 Ch6。深度色階常數 0–30 在 fig5-9/5-11/5-14 與 Ch6 一致。**下一步=使用者驗收 Ch5 圖 + 提供 2.889m 實機資料解 fig5-10 + 寫 Ch5/Ch6 內文**。
 > 之前更新:**2026-07-02** — **跨教授報告簡報 `0629_SPAD_meeting.pptx` 完成**(生成器 `tools/build_meeting_pptx.py`,~24 頁全英文、少字多圖、30 分鐘用)。敘事採 advisor 4 提醒(digital twin 不說「prove」、起承轉合、可信度問答預備寫進結論頁 notes、12 類場景樹狀圖)+ 三軸三贏。重點頁:光學模組**公式**頁(`model_formulas.png`)、SPAD trigger 統計頁(**可多次觸發** + exp 陰影)、dead-time→pile-up 頁(**~10ns**,非 config 的 20ns ⚠️見下)、實體場景**4 演算法深度成像**頁(S3,`plot_depth_map_comparison` b1/ours/b3/b4)、radar+**實際數據 table**頁(mIoU/recall/rmse 絕對線性、latency/flops log-relative,教授嫌 OURS mIoU 太低 → 改線性後貼近外圈)、120 張分布頁。另做**獨立比較圖 `tools/compare_normal_vs_hr.py`**(→ `results/figures/normal_vs_hr_compare.png`,未進報告):同尺寸同深度的 normal vs HR box,證明 glare 純粹是材質 —— **真實光強(pre-SPAD `res.received`)HR≈normal 的 ~10×,但 SPAD 飽和後 count 只剩 ~1.5×**(normal 1084→HR 10759 photons/pulse)。⚠️ **未解決**:報告 dead-time 頁寫 ~10ns,但 `config.py` dead_time_ns=20.0 → 需使用者決定(改報告回 20ns / 改 config+重跑 benchmark / 維持並口頭解釋);此次**只改了報告文字、未動 config**(改 baseline 需先問,見記憶 ask-before-changing-baselines)。⚠️ 本機無 LibreOffice → pptx 版面(文字溢出/表格寬)請在 PowerPoint 手動確認。**下一步=使用者驗收簡報 + 回覆 dead-time 決定**。
 > 之前更新:**2026-06-28** — **第三章 draw.io 圖完成 2 張** → 單一 master `C:\Users\ian09\Desktop\論文圖.drawio`(2 分頁;repo 備份 `thesis_figures/論文圖.drawio`,生成器 `thesis_figures/gen_ch3_figs.py`)。**圖3-1 系統架構**(Transmitter 紅:Driver→Laser 940nm→DOE→Galvo GVS002、DAC AD5764→Galvo;FPGA Kintex-7 KC705→PC MATLAB;Receiver 藍:Edmund 940nm 濾片→Lens→SPAD 32×32→FPGA;右側 Target 紅雷射線掃+藍回波)、**圖3-2 FPGA 多時脈域**(400MHz 紅/100MHz 綠/125MHz 黃/20MHz 藍 重疊虛線框 + Stop/DDR3/PHY/Position&Row 外部埠)。**作法**:從學長 docx(`C:\Users\ian09\Downloads\張芫禎_碩士論文_v4.docx`)解析 document.xml 把「圖標題↔內嵌 image」對起來,抽出學長圖3.1(image10)/3.10(image19)/3.11(image20)實際版面再忠實改繪、換成我們真實型號。配色沿用學長(Tx/Rx、時脈域)且 light-dark() 鎖定。表 3.1(TDC 規格)走 Word 表格不畫圖。⏳ 待決:是否把第二章 4 張併入 `論文圖.drawio` 成單一 master(目前 ch2 仍在 `論文圖_第二章.drawio`)。**下一步=做報告**。
@@ -37,7 +45,13 @@
 
 ---
 
-## 1. 最新 Benchmark（depth_rmse m,common-valid;2026-06-16 重跑:**新 B4 裝機** + veiling 移除 + 背景重校 + retro + S3 圓柱 + S5 四角度 + B3 修復）
+## 1. ⚠️ Benchmark 全面失效（2026-08-07）— 下表為 2026-06-16 舊 forward model,僅供對照
+
+> **不可引用。** 2026-08 實機校正把 PSF 加寬 ~4.6 倍並移除材質 gate,所有演算法的參數都是對舊 halo 調的。
+> 校正後曾重跑一次(`results/benchmark_pre_calibration.csv` 存舊值),但那次也在 OURS 兩層版與 GT 遮罩修正**之前**,同樣過期。
+> **重建順序**:定 K_sig → 重調 B3 → `runner --all` → `report --with-plots`。B4 沿用校正前權重(既定決策,論文須註明)。
+
+（歷史對照,2026-06-16 舊模型）
 
 | 場景 | B1 | B2 | OURS | B3 | **B4(new)** |
 |---|---|---|---|---|---|
@@ -69,10 +83,10 @@
 ## 3. 關鍵參數(`config.py`)
 H/W 128, T 80, bin 2.5ns(0.375m/bin), max_range 30m, FOV 10°, bg 28m。
 **beam_uniform=True**(雷射均勻,取代高斯)。**pdp 0.01**, fill 0.3, dead 20ns。**ambient 3000**(floor~75/bin、28m SNR~6)。
-psf_sigma_x 1.5(energy-shell), **bloom_threshold 30**(現只當寬度分層,gate 改 HR 材質,見 §5)。
+**psf_sigma_x 6.97 / psf_sigma_y 1.39**(單一固定透鏡 PSF,2026-08 實機校正;角度 9.53/1.91 mrad)。**bloom_threshold_photons 0**(=不 gate、不分層,整幀一次卷積)。**glare_contamination_frac 0.20**(GT 眩光遮罩門檻)。
 **veiling**: ❌ 已移除(2026-06-15)。
 OPTICS: optics_constant 0.01(**⚠️ 待 ×~π 重校**,1/π 修正後背景牆過暗), **specular_scale 1.0**。**retro channel**: retro_alpha0 0.3° / beta_max 40° / baseline 0(coaxial)。反光標誌 F0≈0.04 + rho_retro≈8(**待校到參考距離飽和**)。**retro_scale 0.11**(全域 retro de-rating:系統略非同軸,保留同軸近似 f_obs=1 而用常數吸收觀測角損失;把 face-on HR 的 retro 佔比從 ~93% 降到 ~60%。2026-06-15 使用者要求)。
-OURS: **K_sig 2.5**, **i_sat_shifts [3,4,5]**, **zone 4/20**, cm_size 5, delta_T 2, noise_floor=ambient count(75)。
+OURS(**兩層 Stage 3**): **K_sig 2.5 ⚠️ 待改 2.0**, **i_sat_shifts [3,4,4]**, **zone 4.125/11.625**(fig4-6 的 bin 11/31), cm_size 5, delta_T 2(同時是 Layer 2 展開判準), noise_floor=ambient count(105)。latency **1.31 μs**。
 B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters 100, K=4。
 
 ---
@@ -84,14 +98,17 @@ B2: **alpha 2.0**。B3 udf: I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters
 4. **B3 吃多重回波點雲**(非 B1 塌縮深度;B1 丟掉 halo 的背景第二峰→B3 沒它就贏不了)。**遮擋判據**:有背景回波=鬼影→撈回實測背景;不透明物體遮背景→保留。乾淨背景/物體不碰。
 5. **B4=mini U-Net(grid)非 PointNet**(資料是 128×128 網格,CNN 用空間鄰域;PointNet 丟掉)。輸入=多重回波 channels(top-3 深度+強度=6ch,channel0=B1)。輸出=**residual(tanh)對 B1 修正量**,depth=clip(B1+residual×max_range)。
 6. **mIoU=depth-layer**(同深度物體合併成層;tol=MATCH_TOL_M 0.75 吸收 pile-up walk)。完美預測天花板 ~0.97。
-7. **眩光分層 gate=HR 材質**(`hr_pixel_mask`,GT 與渲染共用),非強度門檻(否則暗的遠 HR 不 bloom、近的亮 normal 會 bloom)。強度只決定 bloom 寬度。
+7. ❌ **「眩光 gate=HR 材質」已被實機推翻(2026-08-07)**。現為**單一固定透鏡 PSF、完全不 gate**:blooming 是光學缺陷,散開的是光不是反射率。實測消光黑 1.54 px / 白 6.54 / 反光 ≥8.04 是連續斜坡,材質 gate 是 ρ=0.7 的懸崖做不出來。halo 隨亮度變寬是**自然湧現**(亮源有更多 PSF 尾巴壓過背景回波),不需要強度分層。
+8. **GT `is_glare_affected` = 渲染出來的污染比**(`bloom_contamination`),非幾何膨脹 —— GT 與渲染共用同一個卷積,不可能脫節。
+9. **OURS Stage 3 = 兩層**(trigger → edge-bounded 區域展開):偵測與範圍解耦,門檻維持嚴格、範圍交給連續性。見 CLAUDE.md §5.3。
 
 ---
 
 ## 5. Forward model 眩光分層（`spad_model.py`）
-**只有 HR 物體(rho>0.7)是 bloom 源**(`hr_pixel_mask`)。**剩兩層(2026-06-15 移除 veiling)**:
-1. **Blooming**:HR 源同深度橫向暈開(energy-shell 亮源更廣),~6px halo。
-2. **Range anomaly**:靠 pile-up walk。
+**❌ HR gate 已移除(2026-08-07,實機推翻)。現為單一固定高斯 PSF 對整幀卷積**(σx 6.97 / σy 1.39 px,`mode='nearest'` 邊界複製),不 gate、不分層:
+1. **Blooming**:所有表面都暈開,halo 寬度隨亮度自然變化(`r ∝ σ√ln(I/背景)`)。實機三材質驗證見 `docs/CALIBRATION_LOG.md`。
+2. **陰影也會暈**(blooming 的鏡像):物體遮住背景 → 該時間 bin 在物體內為 0 → PSF 把鄰近背景像素與這個洞平均 → **背景回波在物體旁變暗**(2px 處 0.89×,20px 恢復)。這是 cond_B 失敗的直接成因,**不是 pile-up**。
+3. **Range anomaly**:靠 pile-up walk。
 - ❌ **Veiling 層已移除**(TODO #1,commit `ecd4acd`):原本是 HR halo 外緣 4px 環帶 + range-anomalous 鬼影,**手動注入、無法從第一性原理導出** → 與 digital-twin 主張衝突而移除。`is_veil_affected` GT、`config.py` veil_* keys、`tools/show_veil.py`/`compare_veil_beam.py` 一併刪;before/after 檢查見新 `tools/verify_veiling_removed.py`。⚠️ 影響:B3(UDF)原靠撈 veil 鬼影佔便宜,移除後 B3 眩光優勢應縮小、對 OURS 可能更有利 → **benchmark 數字待重跑**(與 optics 重校一起,見 §9)。
 
 ---
