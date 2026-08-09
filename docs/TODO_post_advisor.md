@@ -12,8 +12,9 @@
 > 記憶 [[forward-model-v3-bench-calibrated]]),**所有 benchmark 數字失效**,重建是現在的主線。
 
 ### 🔴 P0 — benchmark 重建鏈（必須照順序）
-1. **定 K_sig 並裝機**。已用修好的 GT 遮罩重掃:2.5 → **建議 2.0**(S2 recall 0.68→0.95、rmse 4.58→2.02;
-   1.8 的 rmse 略低但 over-rec 多 20%)。**等使用者點頭**。見 [[k-sig-retune-pending]]。
+1. ✅ **K_sig 已裝機 2.0**(2026-08-09,60 pytest 全過)。窗口 (894, 1082) counts → K_sig ∈ (1.70, 2.06),
+   兩側都是同一個 PSF 的產物(往外漏=halo 真牆要撈,往內漏=物體邊緣假牆不能撈)。
+   實測 rmse_all 在 S1/S2/S3/S6 四場景全部最低。見 [[k-sig-retune-pending]]、`results/debug/ksig/`。
 2. **重調 B3 參數**(`I_thr_ratio` / `msac_inlier_thr_m` / `plane_front_tol_m` / `recover_bg_frac` /
    `obj_keep_ratio` / `open_radius_px`)。halo 寬了 ~4.6 倍,舊值全是對窄 halo 調的。
 3. **重跑 benchmark**:`runner --all` → `report --with-plots`(Excel 別開著 csv)。
