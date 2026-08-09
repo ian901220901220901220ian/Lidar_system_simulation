@@ -76,7 +76,36 @@ def build(out_dir: str, notebook_from: str = "colab_v2"):
     print(f"[ok] wrote {out_dir}/  (commit {commit})")
     for rel in FILES:
         print(f"     {rel}")
+    _zip(out_dir)
     return 0
+
+
+def _zip(out_dir: str):
+    """Zip with POSIX separators.
+
+    PowerShell's Compress-Archive writes entry names with backslashes, which the ZIP
+    spec forbids (4.4.17.1: the separator is always '/'). Linux unzip then reads
+    'colab_v3\\config.py' as a FILE NAME instead of a path, so the Colab setup cell
+    unzips "successfully" and still leaves /content/<pkg>/config.py missing.
+    """
+    import zipfile
+    zip_path = os.path.join(ROOT, f"{out_dir}.zip")
+    if os.path.exists(zip_path):
+        os.remove(zip_path)
+    n = 0
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+        for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, out_dir)):
+            dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+            for f in filenames:
+                if f.endswith(".pyc"):
+                    continue
+                full = os.path.join(dirpath, f)
+                z.write(full, os.path.relpath(full, ROOT).replace(os.sep, "/"))
+                n += 1
+        z.writestr(f"{out_dir}/training/checkpoints/.gitkeep", "")
+    with zipfile.ZipFile(zip_path) as z:
+        assert not [x for x in z.namelist() if "\\" in x], "backslash entries in zip"
+    print(f"[ok] wrote {out_dir}.zip  ({os.path.getsize(zip_path)/1e6:.2f} MB, {n} files, POSIX paths)")
 
 
 if __name__ == "__main__":
