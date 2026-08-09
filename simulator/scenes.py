@@ -30,13 +30,22 @@ from .scene import Scene, Background, ObjectType, make_box, make_cylinder, make_
 # at theta=0 ( D0*F0/4 = F0/(4*pi*m^2) ), so glare strength is continuous across the rewrite while
 # reflecting sheeting-grade differences; to be re-calibrated so the sign saturates the SPAD at the
 # reference distance. is_hr stays True via rho_retro>0 even though albedo (spec+diff) is now <0.7.
-HR_SIGN = dict(rho_specular=0.04, rho_diffuse=0.35, roughness=0.08, rho_retro=8.0)    # was rho 0.95 (peak ~7.5)
-HR_CONE = dict(rho_specular=0.04, rho_diffuse=0.35, roughness=0.10, rho_retro=4.5)    # was rho 0.90 (peak ~4.4)
+# roughness 0.08/0.10 -> 0.30 on 2026-08-09, following the bench calibration (tools/real_rig.py,
+# docs/CALIBRATION_LOG.md). At the old value the Cook-Torrance specular spike at normal incidence
+# supplied ~34% of the return, so an HR target was bright largely for the WRONG reason: with
+# rho_retro zeroed it still came back 21x the matte-black target. Retro sheeting carries a matte
+# overlay film, not a mirror finish. At m = 0.30 the specular share falls to 3.5% and the retro
+# channel supplies 86%, which is what a retroreflector is supposed to do. Downstream this is
+# almost invisible -- the optics dim by x0.69 but the SPAD peak count only by x0.98, because a
+# near HR target is already deep in pile-up saturation and the nonlinearity absorbs it (the same
+# effect as tools/compare_normal_vs_hr.py). Halo extent 20.0 -> 19.0 px/side.
+HR_SIGN = dict(rho_specular=0.04, rho_diffuse=0.35, roughness=0.30, rho_retro=8.0)    # was rho 0.95 (peak ~7.5)
+HR_CONE = dict(rho_specular=0.04, rho_diffuse=0.35, roughness=0.30, rho_retro=4.5)    # was rho 0.90 (peak ~4.4)
 MEDIUM = dict(rho_specular=0.05, rho_diffuse=0.35, roughness=0.40)    # rho 0.40 (non-retro)
 WALL = dict(rho_specular=0.0, rho_diffuse=0.50, roughness=0.50)       # rho 0.50 (pure diffuse wall)
 
 # automotive-flavored library materials (the glare sources are the retroreflective ones)
-RETRO = dict(rho_specular=0.04, rho_diffuse=0.25, roughness=0.05, rho_retro=22.0)     # highest-grade sheeting (was rho 0.95, peak ~22)
+RETRO = dict(rho_specular=0.04, rho_diffuse=0.25, roughness=0.30, rho_retro=22.0)     # highest-grade sheeting (was rho 0.95, peak ~22). roughness 0.05 -> 0.30 with the other retro materials, same reason; rho_retro stays at 22 so this remains the brightest sheeting grade (the rig's HR sample fitted to 7.18, close to HR_SIGN's 8.0)
 PERSON = dict(rho_specular=0.05, rho_diffuse=0.30, roughness=0.50)    # rho 0.35 clothing (diffuse, non-retro)
 POLE = dict(rho_specular=0.10, rho_diffuse=0.20, roughness=0.30)      # rho 0.30 metal pole/post (non-retro)
 
