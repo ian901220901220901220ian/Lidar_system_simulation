@@ -27,3 +27,8 @@ _scratch*.py
 # draw.io 桌面開檔時的暫存/鎖/備份檔(如 .$ch4_figures.drawio.dtmp / .bkp)
 .$*
 *.dtmp
+# 2026-08-10: pre-calibration datasets kept for the B4 shift comparison + v3 colab pkg
+data_v2_precalib/
+data_preview_v2_precalib/
+colab_v3/training/checkpoints/
+colab_v3/data/
