@@ -15,11 +15,18 @@
 1. ✅ **K_sig 已裝機 2.0**(2026-08-09,60 pytest 全過)。窗口 (894, 1082) counts → K_sig ∈ (1.70, 2.06),
    兩側都是同一個 PSF 的產物(往外漏=halo 真牆要撈,往內漏=物體邊緣假牆不能撈)。
    實測 rmse_all 在 S1/S2/S3/S6 四場景全部最低。見 [[k-sig-retune-pending]]、`results/debug/ksig/`。
-2. **重調 B3 參數**(`I_thr_ratio` / `msac_inlier_thr_m` / `plane_front_tol_m` / `recover_bg_frac` /
-   `obj_keep_ratio` / `open_radius_px`)。halo 寬了 ~4.6 倍,舊值全是對窄 halo 調的。
-3. **重跑 benchmark**:`runner --all` → `report --with-plots`(Excel 別開著 csv)。
-   **B4 沿用校正前權重**(既定決策,論文須明確註明;不重生 7703 dataset、不重訓)。
-4. **打 tag `digital-twin-v2`**,並在 `docs/CALIBRATION_LOG.md` 補上最終 benchmark。
+2. ✅ **B3 已重調**(2026-08-09):`recover_bg_frac` 0.85→**0.70**,是**唯一**失效的閘門;
+   其餘(`plane_front_tol_m` / `I_thr_ratio` / `msac_inlier_thr_m`)實測**完全平坦**,
+   只有 `I_thr_ratio ≥ 0.20` 會壞(切掉牆回波本身)。窗口 (0.66, 0.79),與 OURS 同一個物理。
+2b. ✅ **B2 已複查**(2026-08-09):`alpha` 掃 1.1–4.0 **全域不敏感** → 維持 2.0。
+   **論文論點:B2 不可能靠調 alpha 變強**,限制它的是 single-target 框架。
+2c. ✅ **HR roughness 0.30 已改進 `scenes.py`**、✅ **dataset 全部重生**
+   (`data/` 7703 張、`data_preview/` 120 張;舊的留為 `*_v2_precalib/`)。
+3. 🔴 **B4 必須重訓**(舊決策已被測量推翻):B4 在舊模型上是三者最準、新模型上最差,
+   退化 2.6× B3 → 是權重脫節不是能力。**重訓包已備妥** `colab_v3.zip` + `data/_b4cache/`。
+   ⚠️ notebook 原有兩個會靜默毀掉重訓的陷阱(`GLARE_W=40` 加權版、從舊權重暖啟動)**已修**。
+4. **重跑 benchmark**:`runner --all` → `report --with-plots`(Excel 別開著 csv)。
+5. **打 tag `digital-twin-v2`**,並在 `docs/CALIBRATION_LOG.md` 補上最終 benchmark。
 
 ### 🔴 P1 — 校正留下的未決問題
 5. **`scenes.py` 的 HR 材質 roughness 要不要比照 rig 改 0.05→0.30?** rig 校正發現 0.05 讓
