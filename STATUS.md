@@ -4,7 +4,15 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-08-10** — **參數重調全部完成 + forward model 定案 + dataset 重生;只剩 B4 重訓與 benchmark 重跑**。
+> 最後更新:**2026-08-11** — **🟢 benchmark 重建鏈完成:B4 已重訓裝機、S5 場景與判定準則修正、B3 平面選取修正,45 列 + 24 圖 + d_min sweep + 120 張評估全部重生**。
+> **(O) B4 重訓完成並裝機**(Colab,純 masked L1、無暖啟動)。分布外問題確認解除:S2 rmse **2.919 → 0.196**、S6 **2.917 → 0.172**、ghost S2 883 → **116**。**現在全場景精度最佳**。
+> **(P) ⭐ 發現並修正 S5 的量測失效(本輪最重要)**:舊 S5 stripe 是固定 5 cm(在 5 m 只有 ~7 px),**低於 2σx = 13.9 px**,於是 PSF 從兩側把牆光灌滿整條 stripe → **OURS 只保住 11–44%、B3 只剩 0–2%**。而舊判定準則只看「縫隙是否讀到背景」,**把 stripe 一起抹成背景反而會判定成「可解析」** → **舊的「OURS d_min 1→2→4→6 cm、比 B1 細 5×」是抹除造成的假象**。修正兩處:① stripe 改**固定 15 px**(固定角尺寸,剛好在 2σx 之上;OURS 保留率回到 **100%**、B3 **89–100%**)② 準則補上第二半 = **(縫隙讀到背景) AND (stripe 仍在自己距離上)**。
+> **(Q) ⭐ 2σ 定律(Ch6 頭牌,由 §(I) 延伸)**:物體/縫隙沿掃描軸窄於 **2σx = 13.9 px** 時,PSF 從兩側灌滿它 → 「還有沒有背景回波」這個判準**完全失效**。實測物體寬度掃描:4 px 全滅 → 6 px 全滅 → 10 px 損 8% → **31 px(S2)只損 0.8%** → 55 px 損 0.3%,**斷崖正在 2σx**。**d_min 因此可由 σx 直接預測**(5 m 處 9.5 cm),實測 OURS 在 10 cm 可解析、8 cm 失效 ✓ —— **預測→驗證,不是經驗值**。
+> **(R) OURS 補一條物理約束**:`peak_2` 必須**在 peak_1 之後**(背景依定義在物體後面)。舊碼沒強制 → S3 兩物體互相跳到對方距離(HR 圓柱 99.4% 被撒到人體柱)。修正後 S3 mIoU **0.626 → 0.726**、rmse 3.219 → 2.933,**其餘場景逐位元不變**。這是「校正改變演算法結論」的實例:舊窄 PSF 下此缺漏永不發作。
+> **(S) ⭐ B3 的核心假設被眩光破壞(對稱地修)**:MSAC「dominant plane = 背景」在強眩光下**前提失效** —— blooming 把亮標的的回波複製到整片 halo,而背景回波被遮擋+削弱,**4.5 m 前景平面的 inlier 真的多於 28 m 的牆**(7545 vs 5755)。MSAC 忠實找到眾數,但眾數是前景 → B3 在 s5_rot60/90 **完全失效退化成 B1**(rmse 12.36/7.14、recall 0.000);roll 0 過關只是隨機取樣沒找到最佳解的**僥倖**。改成「**在有足夠支撐的平面中取最遠的**」(背景=最遠表面),與 OURS 的 peak_2 約束是同一條物理 → rot60/90 修成 **3.037 / 2.236**、recall **0.997 / 1.000**。
+> **(T) 調參規則定案 = 情境等權**(scenario-equal):S5 四個旋轉角先平均成一個 S5 分數再與其他場景等權。理由:逐列等權會讓「掃得比較細的情境」拿走 50% 權重 → 參數被 sweep 密度決定而非物理。**B3 `recover_bg_frac` 維持 0.70**(逐列會選 0.78,情境等權選 0.70);**K_sig 兩種加權都是 2.0**。B2 `alpha` 掃 1.1–4.0 **全域不敏感** → 維持 2.0,**可寫成論文論點:B2 不可能靠調 alpha 變強**。
+> **(U) Ch6 大綱** `docs/CH6_results_outline.md` 已含:三層架構(案例→分布→極限)、預先宣告的調參規則(含它被修正過的經過)、槓桿臂分解、2σ 定律、失效模式(含 OURS 自己)、效度威脅。
+> 之前更新:**2026-08-10** — **參數重調全部完成 + forward model 定案 + dataset 重生**。
 > **(H) 四個演算法的參數在新模型上全部重調完畢,且用同一條預先宣告的規則(min mean depth_rmse)**:
 > **OURS `K_sig` 2.5→2.0**、**B3 `recover_bg_frac` 0.85→0.70**、**B2 `alpha` 維持 2.0**(掃 1.1–4.0 **全域不敏感**,coverage 1.000、mean rmse 5.232 vs 5.231 —— 校正後訊號遠高於 CFAR 門檻,限制 B2 的是 single-target 框架不是靈敏度;**可寫成論文論點:B2 不可能靠調 alpha 變強**)。B3 的其餘 3 顆旋鈕(front_tol / I_thr_ratio / msac_inlier)實測**完全平坦**,只有 I_thr≥0.20 會壞(切掉牆回波本身)。
 > **(I) ⭐ B3 的門檻窗口與 OURS 的是同一個物理**:OURS cond_B 窗口 (894, 1082) counts = 相對乾淨牆的 0.62–0.745;B3 Step-3 窗口 0.66–0.79。兩個處理層級完全不同的方法(in-histogram 絕對計數 vs 點雲幾何亮度閘)被同一道牆夾住 —— 因為兩者最終都在問「這裡還有沒有真背景回波」,而答案由 **PSF 把牆往內帶多遠**決定。**這是 Ch6 的頭牌結果**,把「我調了參數」升級成「我量出了系統的物理極限」,並一併回應 sim-tuning 質疑(窗口只有 1.1–1.2 倍寬,沒有調參空間)。
@@ -55,28 +63,61 @@
 
 ---
 
-## 1. ⚠️ Benchmark 全面失效（2026-08-07）— 下表為 2026-06-16 舊 forward model,僅供對照
+## 1. ✅ Benchmark（2026-08-11 重建完成，可引用）
 
-> **不可引用。** 2026-08 實機校正把 PSF 加寬 ~4.6 倍並移除材質 gate,所有演算法的參數都是對舊 halo 調的。
-> 校正後曾重跑一次(`results/benchmark_pre_calibration.csv` 存舊值),但那次也在 OURS 兩層版與 GT 遮罩修正**之前**,同樣過期。
-> **重建順序**:定 K_sig → 重調 B3 → `runner --all` → `report --with-plots`。B4 沿用校正前權重(既定決策,論文須註明)。
+> forward model = 2026-08 實機校正版;四個演算法都在**同一條預先宣告的規則**(情境等權 min mean
+> depth_rmse)下重調;B4 已在新 dataset 重訓。`results/benchmark.csv`(45 列)+ `results/figures/`(24 圖)。
 
-（歷史對照,2026-06-16 舊模型）
+**depth RMSE (m) — 越低越好**
 
-| 場景 | B1 | B2 | OURS | B3 | **B4(new)** |
+| 場景 | B1 | B2 | **OURS** | B3 | B4 |
 |---|---|---|---|---|---|
-| S1 Flat | 0.135 | 0.072 | 0.135 | 0.135 | **0.058** |
-| **S2** Single-HR | 3.31 | 3.29 | **0.203** | 0.203 | **0.154** |
-| **S3** Multi-Obj(右=HR圓柱) | 2.26 | 2.25 | **0.354** | 0.355 | 0.449 |
-| S4 Ambient(=20000) | 10.8 | 10.4 | 10.8 | 10.8 | 15.4 |
-| **S5** Lateral rot0/30/60/90 | 9.2/9.4/6.8/0.29 | 同 | 1.34/2.24/1.50/0.29 | **0.23/0.26/0.28/0.29** | 0.49/0.86/1.46/1.65 |
-| **S6** Range | 3.31 | 3.31 | 1.45 | **0.27** | **0.163** |
+| S1 flat | 0.135 | 0.072 | 0.135 | 0.135 | **0.039** |
+| **S2** 單 HR | 7.150 | 7.112 | **1.770** | 1.302 | **0.196** |
+| **S3** 多物 | 6.395 | 6.358 | **2.933** | 2.454 | **1.769** |
+| S4 環境光(最重度) | 17.078 | 16.844 | 17.078 | 17.078 | 18.241 |
+| **S5** rot0 | 14.494 | 14.439 | **4.348** | 4.796 | **2.204** |
+| **S5** rot30 | 14.472 | 14.446 | **4.531** | 5.079 | **2.733** |
+| **S5** rot60 | 12.362 | 12.351 | 3.257 | 3.037 | **1.794** |
+| **S5** rot90 | 7.138 | 7.137 | **0.549** | 2.236 | **0.331** |
+| **S6** 深度 | 6.921 | 6.871 | 1.572 | 1.261 | **0.172** |
 
-**mIoU(higher better,ceiling≈0.97)**:**B4 在 S3(0.940)/S5 全角度(0.857/0.971/0.946/0.947)/S6(0.876)全部最佳**,S2(0.964)幾乎並列 OURS/B3(0.968);S4 由 B2 領先(0.848)。詳見 `docs/PAPER_KNOWLEDGE_BASE.md` §9。
+**background recall — OURS/B3/B4 獨家(B1 全 0.000、B2 ≤0.026 是結構性做不到)**
+S2 .950/.995/.954 | S3 .712/.688/.730 | S5 rot0 .913/.999/.952 | rot90 1.000/1.000/.977 | S6 .931/.962/.940
 
-**故事(三軸三贏,2026-06-16 新 B4)**:① **OURS = 即時主角**——移除 veiling + 背景重校後暴漲(S2 1.39→0.20、S5 4.5→1.3、S3 1.56→0.35),用 **B1 級延遲(0.91μs)**拿到接近天花板精度 + 獨家 background recall。② **B3 = 後處理精度天花板**——修 echo_thr 噪聲底洩漏 + `recover_bg_frac=0.85` 撈回閘門 → **depth_rmse 與 background_recall(1.0)最佳**,水平炫光場景(S5 rot0/30/60、S6)大勝;但 ms 級 batch、無即時管線。③ **B4(new) = 最乾淨分割**——residual + 純 masked L1 只動炫光像素 → **ghost 暴降(S2 233、S6 299)→ mIoU 在 S3/S5/S6 全部最佳**。⚠️ **B4 矛盾現象(寫報告要講清楚)**:複雜場景 mIoU 最高但 **depth_rmse / recall 輸 B3**(S3 mIoU 0.94≫0.737 但 rmse 0.449>0.354、recall 0.29<1.0)——mIoU 獎勵「乾淨粗分層 + 少 ghost」(B4 強),rmse/recall 獎勵「精準完整撈背景」(B3 強)。**B4 mIoU 領先是 ghost 抑制,不是「解決 pile-up」**(pile-up walk <0.4m 已被 mIoU tol 0.75m 吸收,對誰都一樣)。B1≈B2 眩光下整片鬼影。
-**Latency 不變**(pipeline-latency 模型):OURS 0.91μs≈B1、B2 13μs(排序)、B3/B4 batch ms 級。
-重生:`python -m evaluation.runner --all` → `python -m evaluation.report --with-plots`(注意 Excel 別開著 csv)。
+**mIoU** S2 .931/.968/.971 | S3 .726/.790/.801 | S5 rot0 .845/.948/.945 | S6 .464/.469/.711
+(B1/B2 在眩光場景只有 .39–.74)
+
+**Latency**(pipeline 模型):**OURS 1.31 μs** ≈ B1 0.88 μs;B2 13 μs(排序);B3 69 ms、B4 30 ms(batch)。
+
+**分布層(120 張 = 12 類 × 10,`results/preview_eval_*.csv`)**
+
+| | depth RMSE | mIoU | BG recall | ghost | latency |
+|---|---|---|---|---|---|
+| B1 | 5.565 | 0.670 | 0.000 | 1501 | 0.88 μs |
+| B2 | 5.559 | 0.674 | 0.013 | 1477 | 13 μs |
+| **OURS** | **3.353** | **0.759** | **0.734** | **708** | **1.31 μs** |
+| B3 | 3.062 | 0.794 | 0.833 | 624 | 69 ms |
+| B4 | **2.032** | **0.904** | **0.828** | **353** | 30 ms |
+
+⚠️ **T7–T9(橫向 stripe,30 張)的 stripe 是 3–8 px**(`scene_factory.py` `w_px=uniform(3,8)`),
+**低於 2σx = 13.9 px** → 那三類會出現與舊 S5 相同的抹除現象。**刻意不改**:dataset 的角色是
+分布統計樣本,包含「低於解析極限」的案例是合理壓力測試(S5 的角色不同,它是量尺,所以修了)。
+但**分析時必須標明**,不可當成一般性能落差。順帶產生一個好對照:**B4 在那三類明顯優於
+OURS/B3,因為 CNN 用空間鄰域判斷「這是一條連續細長物體」,逐像素門檻與幾何閘門都做不到。**
+
+**三軸敘事**:① **OURS = 即時主角** —— 用 B1 級延遲拿到接近天花板的精度 + 獨家 recall。
+② **B3/B4 = 後處理天花板** —— 精度更好但慢 2.3萬–5萬倍;B3 另有全域平面假設在眩光下的脆弱性(§4.10)。
+③ **B4 = 全面最佳精度** —— 重訓後在所有場景領先,代價是 30 ms 與分布外脆弱性(§8.2)。
+
+⚠️ **S4 無區別力**:最重度環境光下五者全部 17–18 m、recall 全 0 —— benchmark 只取 sweep 末點,
+完整退化曲線要跑 `sweeps.py --ambient` 才看得到分離點。**待做**。
+⚠️ **S6 mIoU 普遍低(.39–.71)**:depth-layer 配層邊界效應(兩層距 1 m、walk ~0.8 m、tol 0.75 m),
+非解析失敗,見 §2。
+⚠️ **S5 rmse 不可單獨引用**:必須同時報 rmse_object 與 rmse_background,見 §4.11。
+
+重生:`python -m evaluation.runner --all` → `python -m evaluation.report --with-plots`
+→ `python -m evaluation.sweeps --lateral` → `python -m tools.eval_preview`(Excel 別開著 csv)。
 
 ---
 
@@ -84,7 +125,22 @@
 通用:128×128、FOV 10°、背景牆 28m、**雷射 uniform**、bin 0.375m。眩光分層(只繞 HR):HR 表面→blooming(同深度 halo ~6px)→veiling(halo 外緣 4px 環帶,鬼影散 5–18m)。
 - **S1** flat 無眩光(健全檢查) **S2** 單 HR 方塊@5m(主場) **S3** 多物:5m HR標誌+8m 人體柱(非HR)+12m HR**平板**(原圓柱錐太暗,改正對平板才炫光)
 - **S4** ambient sweep(benchmark 取重度退化點 20000;完整 `sweeps.py --ambient`) **S5** 橫向 stripe 間距 d(d_min) **S6** 前後堆疊 HR ΔR(ΔR_min)
-- ✅ **S5 完整 d_min(R) sweep 已做(2026-06-07 加密到每 1m,`sweeps.py --lateral`)**:depth R∈{3,4,…,25}m × gap∈{50..1}cm,可解析判定=縫隙報出背景(>50% gap px 讀過 R↔背景中點)。結果:OURS 退化單調 1→2→4→6cm(3–20m),比 B1/B2(~30cm)細 ~5×,逼近 B3(1-2cm);B4≈OURS。輸出 `s5_lateral_resolution_sweep.csv`+`s5_dmin_table.csv`+ 圖 `s5_dmin_curve.png`(d_min(R) 曲線)+`s5_resolved_grids.png`(每演算法 resolved 熱圖)。⚠️ R≥21m 退化/噪(5cm stripe ~1.5px 太暗→blooming 弱),已知測試有效邊界。
+- ✅ **S5 d_min(R) sweep 重做完成(2026-08-11,新場景 15px + 新準則)** —— **2σx 預測被驗證**:
+
+  | R (m) | **2σx 預測** | B1 | B2 | **OURS** | B3 | B4 |
+  |---|---|---|---|---|---|---|
+  | 3 | 5.7 cm | 50 | 50 | **6** | 4 | 2 |
+  | 5 | 9.5 cm | 50 | 50 | **10** | 8 | 4 |
+  | 8 | 15.2 cm | ∞ | ∞ | **15** | 15 | 6 |
+  | 10 | 19.1 cm | ∞ | ∞ | **20** | 15 | 8 |
+  | 15 | 28.6 cm | ∞ | ∞ | **30** | 30 | 15 |
+  | 20 | 38.1 cm | ∞ | ∞ | **50** | 30 | 20 |
+
+  **OURS 在 3–15 m 幾乎完全貼合 2σx 預測**(sweep 網格 [50,30,20,15,10,8,6,4,2,1] cm 的解析度內)。
+  **B1/B2 在 ≥6 m 完全無法解析**(∞)。**B4 一致優於 2σx 約 2×** —— 因為 CNN 用**空間鄰域**,
+  不受「單像素背景回波是否存在」這條限制;OURS/B3 都是逐像素判準故被 2σ 綁住。
+  **這是 learning-based 方法真正的架構優勢,比籠統說「B4 mIoU 較高」有內容得多。**
+- (歷史)2026-06-07 版 sweep 已失效(舊 5cm stripe + 舊準則):depth R∈{3,4,…,25}m × gap∈{50..1}cm,可解析判定=縫隙報出背景(>50% gap px 讀過 R↔背景中點)。結果:OURS 退化單調 1→2→4→6cm(3–20m),比 B1/B2(~30cm)細 ~5×,逼近 B3(1-2cm);B4≈OURS。輸出 `s5_lateral_resolution_sweep.csv`+`s5_dmin_table.csv`+ 圖 `s5_dmin_curve.png`(d_min(R) 曲線)+`s5_resolved_grids.png`(每演算法 resolved 熱圖)。⚠️ R≥21m 退化/噪(5cm stripe ~1.5px 太暗→blooming 弱),已知測試有效邊界。
 - ⚠️ **S6 完整 ΔR_min sweep 仍未做**(僅 benchmark 單一 representative)。
 - **S6 mIoU=0.33 釐清(2026-06-06)**:非演算法解析失敗、非 pile-up 特別嚴重(S2/S6 walk 相同,~2bins≈1脈衝寬)。是 mIoU 絕對深度配層在「兩個近層(差1m)+ 均勻 ~0.8m walk」下跨 tol 邊界錯位(前箱>tol掉背景、後箱貼成前箱層)。S2 只一個物體層+遠背景故不受影響。mIoU 維持不動(使用者決定),敘事別把 S6 mIoU 讀成「解析不出」。
 
@@ -97,7 +153,7 @@ H/W 128, T 80, bin 2.5ns(0.375m/bin), max_range 30m, FOV 10°, bg 28m。
 **veiling**: ❌ 已移除(2026-06-15)。
 OPTICS: optics_constant 0.01(**⚠️ 待 ×~π 重校**,1/π 修正後背景牆過暗), **specular_scale 1.0**。**retro channel**: retro_alpha0 0.3° / beta_max 40° / baseline 0(coaxial)。反光標誌 F0≈0.04 + rho_retro≈8(**待校到參考距離飽和**)。**retro_scale 0.11**(全域 retro de-rating:系統略非同軸,保留同軸近似 f_obs=1 而用常數吸收觀測角損失;把 face-on HR 的 retro 佔比從 ~93% 降到 ~60%。2026-06-15 使用者要求)。
 OURS(**兩層 Stage 3**): **K_sig 2.0**(2026-08-09 裝機,thr=1050), **i_sat_shifts [3,4,4]**, **zone 4.125/11.625**(fig4-6 的 bin 11/31), cm_size 5, delta_T 2(同時是 Layer 2 展開判準), noise_floor=ambient count(105)。latency **1.31 μs**。
-B2: **alpha 2.0**(2026-08-09 重掃 1.1–4.0 全域不敏感)。B3 udf: **recover_bg_frac 0.70**(2026-08-09 重調,唯一失效的閘門), I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters 100, K=4。
+B2: **alpha 2.0**(2026-08-09 重掃 1.1–4.0 全域不敏感)。B3 udf: **recover_bg_frac 0.70**(2026-08-11 以情境等權複查後維持;逐列等權會選 0.78)。**MSAC 平面選取改為「有足夠支撐者取最遠」**(2026-08-11,背景=最遠表面), I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters 100, K=4。
 **材質**:HR_SIGN / HR_CONE / RETRO 的 **roughness 0.30**(2026-08-09,比照 rig;retro 佔比 86%)。
 
 ---
@@ -111,7 +167,11 @@ B2: **alpha 2.0**(2026-08-09 重掃 1.1–4.0 全域不敏感)。B3 udf: **recov
 6. **mIoU=depth-layer**(同深度物體合併成層;tol=MATCH_TOL_M 0.75 吸收 pile-up walk)。完美預測天花板 ~0.97。
 7. ❌ **「眩光 gate=HR 材質」已被實機推翻(2026-08-07)**。現為**單一固定透鏡 PSF、完全不 gate**:blooming 是光學缺陷,散開的是光不是反射率。實測消光黑 1.54 px / 白 6.54 / 反光 ≥8.04 是連續斜坡,材質 gate 是 ρ=0.7 的懸崖做不出來。halo 隨亮度變寬是**自然湧現**(亮源有更多 PSF 尾巴壓過背景回波),不需要強度分層。
 8. **GT `is_glare_affected` = 渲染出來的污染比**(`bloom_contamination`),非幾何膨脹 —— GT 與渲染共用同一個卷積,不可能脫節。
-9. **OURS Stage 3 = 兩層**(trigger → edge-bounded 區域展開):偵測與範圍解耦,門檻維持嚴格、範圍交給連續性。見 CLAUDE.md §5.3。
+9. **OURS `peak_2` 必須在 `peak_1` 之後**(2026-08-11):背景依定義在物體後面。少了它,寬 PSF 會讓相鄰物體互相跳到對方距離。
+10. **B3 的 MSAC 取「有足夠支撐中最遠的平面」**,非「支撐最多」(2026-08-11):眩光會製造前景點,眾數可能是前景。與第 9 條同一物理。
+11. **S5 stripe 固定 15 px、判定準則 =(縫隙讀到背景)AND(stripe 仍在)**(2026-08-11):見 §1 與 `docs/CH6_results_outline.md` §6.6。
+12. **調參規則 = 情境等權 min mean depth_rmse**,對所有演算法一致套用。
+13. **OURS Stage 3 = 兩層**(trigger → edge-bounded 區域展開):偵測與範圍解耦,門檻維持嚴格、範圍交給連續性。見 CLAUDE.md §5.3。
 
 ---
 
@@ -151,7 +211,7 @@ B2: **alpha 2.0**(2026-08-09 重掃 1.1–4.0 全域不敏感)。B3 udf: **recov
 2. ✅ **B4 正式訓練完成**:residual + 純 masked L1,初版 A 裝機、benchmark 重生(見 §1;加權版亂抓被否決)。
 3. **OURS↔天花板差距**(S2:OURS 1.39 vs B3 0.20 / B4 0.147):非「OURS 接近天花板」;待決定強化 OURS or 接受 B3/B4=ceiling。
    **新破口**:B4 在 S2/S3/S6 depth_rmse 贏 B3 → 報告不能再寫「B3 是唯一天花板」,要改成 B3(recall)vs B4(RMSE/ghost)各擅勝場。
-4. ✅ **latency model 已修(2026-06-05)**:改 pipeline-latency —— streaming 前處理(B1/B2/OURS)報固定管線深度延遲(μs,frame-size 無關),batch 後處理(B3/B4)報整幀運算(ms)。OURS 0.91μs≈B1,B2 13μs(排序瓶頸 O(T×N_train)),B3 69ms/B4 30ms。base.py latency rule + 各 estimate_latency_us 註解已同步;cost bar 圖改 log 軸。
+4. ✅ **latency model 已修(2026-06-05)**:改 pipeline-latency —— streaming 前處理(B1/B2/OURS)報固定管線深度延遲(μs,frame-size 無關),batch 後處理(B3/B4)報整幀運算(ms)。**OURS 1.31μs**(兩層 Stage 3,91+40 cycles)≈B1 0.88μs,B2 13μs(排序瓶頸 O(T×N_train)),B3 69ms/B4 30ms。base.py latency rule + 各 estimate_latency_us 註解已同步;cost bar 圖改 log 軸。
 5. **REPORT.md §3 散文**寫死舊數字(表格正確)。✅ **CLAUDE.md §5.4/§5.5 已同步(2026-06-07)**:§5.4 改為 B3 吃多重回波點雲+MSAC 背景平面+遮擋判據;§5.5 改為 mini U-Net(grid CNN,非 PointNet)+6ch 多重回波輸入+residual+純 masked L1(初版裝機;加權版否決)。
 6. **sim-tuning attack 風險**:大量手調旋鈕;補 blooming-width 對齊文獻、別在評估場景調參。
 

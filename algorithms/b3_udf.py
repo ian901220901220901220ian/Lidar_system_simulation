@@ -38,12 +38,29 @@ _CYCLE_NS = 10.0
 _K_ECHO = 4               # returns kept per pixel (the multi-echo point cloud)
 
 
-def _msac_plane(P, thr, iters, rng):
-    """MSAC dominant-plane fit on points P (N,3): truncated cost sum(min(dist,thr)), then a
+def _msac_plane(P, thr, iters, rng, support_frac=0.5):
+    """MSAC background-plane fit on points P (N,3): truncated cost sum(min(dist,thr)), then a
     least-squares (PCA) refit on the inliers. Returns (unit normal (3,), offset) for
-    {x : normal.x = offset}."""
+    {x : normal.x = offset}.
+
+    Selection is FARTHEST-with-support, not lowest-cost. Plain MSAC returns the modal plane,
+    and under strong glare the mode is the FOREGROUND: blooming replicates a bright target's
+    echo across the whole halo while the background's echo is occluded behind the target and
+    dimmed inside the halo, so the near plane can genuinely own more points. Measured on S5
+    with 15 px stripes, the 4.5 m stripe plane beat the 28 m wall on inliers at every roll
+    angle (7545 vs 5755 at roll 0; 4609 vs 4510 at roll 90). Lowest-cost MSAC therefore
+    locked onto the stripes at roll 60/90 and B3 degraded to B1 exactly - reporting nothing
+    to recover - in the scenario it exists to handle. It only survived the other angles
+    because random sampling happened to miss the true optimum.
+
+    A background is the FARTHEST surface, not the most populous one, so among planes carrying
+    at least support_frac of the best plane's inliers we take the most distant. This is the
+    same physical ordering constraint OURS applies to peak_2 (see algorithms/ours.py
+    _top2_peaks), applied at the point-cloud level, so neither method gets an advantage the
+    other is denied.
+    """
     N = len(P)
-    best_cost, best = np.inf, None
+    cands = []                                    # (inlier_count, offset, normal)
     for _ in range(iters):
         a, b, c = P[rng.choice(N, 3, replace=False)]
         n = np.cross(b - a, c - a)
@@ -52,12 +69,14 @@ def _msac_plane(P, thr, iters, rng):
             continue
         n = n / nn
         d = n @ a
-        cost = np.minimum(np.abs(P @ n - d), thr).sum()
-        if cost < best_cost:
-            best_cost, best = cost, (n, d)
-    if best is None:
+        if d < 0:                                 # orient outward before comparing offsets
+            n, d = -n, -d
+        cands.append((int((np.abs(P @ n - d) < thr).sum()), float(d), n))
+    if not cands:
         return np.array([0.0, 0.0, 1.0]), float(np.median(P[:, 2]))
-    n, d = best
+    best_support = max(c[0] for c in cands)
+    keep = [c for c in cands if c[0] >= support_frac * best_support]
+    _, d, n = max(keep, key=lambda c: c[1])       # farthest among the well-supported
     inl = np.abs(P @ n - d) < thr
     Q = P[inl]
     if len(Q) >= 3:

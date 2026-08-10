@@ -141,9 +141,19 @@ def lateral_resolution_sweep(algos=None, ranges=None, gaps=None,
                              out_csv=LATERAL_CSV, verbose=True):
     """Sweep stripe depth R x gap d; per algorithm decide if the gap is RESOLVED.
 
-    Resolved = the algorithm reports the BACKGROUND distance through the gap (>=50% of
-    gap pixels read beyond the R<->background midpoint), i.e. it sees between the stripes
-    instead of merging them into one glare blob. d_min(R) = smallest resolved gap.
+    Resolving two targets means seeing BOTH targets AND the gap between them, so the
+    verdict needs both halves:
+
+      (a) the gap reads BACKGROUND  - >=50% of gap pixels beyond the R<->background midpoint
+      (b) the stripes SURVIVE       - >=50% of stripe pixels still within 1 m of their depth
+
+    Either test alone is degenerate, and both failure modes are real here. With (a) only,
+    an algorithm that erases the stripes onto the background scores "resolved" at every gap
+    because everything reads background -- which is exactly what B3 was doing (0-2% of the
+    stripes left) and OURS partly too. With (b) only, B1 scores by painting the whole region
+    at the near depth, gap included. Requiring both is the only self-consistent definition.
+
+    d_min(R) = smallest gap meeting both.
     """
     algos = algos or [a for a in ALGO_ORDER if a in ALGORITHMS]
     ranges = ranges or S5_SWEEP_RANGES_M
@@ -157,20 +167,26 @@ def lateral_resolution_sweep(algos=None, ranges=None, gaps=None,
             gapm = _gap_mask(gt)
             bg = float(np.median(gt.true_distance[gt.object_id == 0]))
             midpoint = 0.5 * (R + bg)                   # gap must read beyond this to count as background
+            stripem = (gt.object_id != 0) & np.isfinite(gt.true_distance)
             for a in algos:
                 res = algo_objs[a].run(hist, cfg)
                 m = gapm & res.valid_mask & np.isfinite(res.depth_map)
                 n = int(m.sum())
+                # (b) did the targets survive? An erased stripe cannot count as resolved.
+                sm = stripem & res.valid_mask & np.isfinite(res.depth_map)
+                frac_kept = (float((np.abs(res.depth_map[sm] - gt.true_distance[sm]) < 1.0).mean())
+                             if sm.any() else float("nan"))
                 if n == 0:
                     resolved, gmed, frac_far = False, float("nan"), float("nan")
                 else:
                     vals = res.depth_map[m]
                     gmed = float(np.median(vals))
                     frac_far = float((vals > midpoint).mean())
-                    resolved = frac_far >= 0.5
+                    resolved = (frac_far >= 0.5) and (frac_kept >= 0.5)
                 rows.append({"range_m": R, "gap_cm": d, "algorithm": a,
                              "resolved": int(resolved), "gap_median_depth_m": gmed,
-                             "frac_background": frac_far, "n_gap_px": n})
+                             "frac_background": frac_far, "frac_stripe_kept": frac_kept,
+                             "n_gap_px": n})
         if verbose:
             line = "  ".join(f"{a}:{_dmin_for(rows, R, a)}" for a in algos)
             print(f"  R={R:>5.1f}m  d_min(cm)  {line}")
@@ -178,7 +194,8 @@ def lateral_resolution_sweep(algos=None, ranges=None, gaps=None,
     os.makedirs(os.path.dirname(out_csv), exist_ok=True)
     with open(out_csv, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["range_m", "gap_cm", "algorithm", "resolved",
-                                          "gap_median_depth_m", "frac_background", "n_gap_px"])
+                                          "gap_median_depth_m", "frac_background",
+                                          "frac_stripe_kept", "n_gap_px"])
         w.writeheader()
         w.writerows(rows)
     if verbose:

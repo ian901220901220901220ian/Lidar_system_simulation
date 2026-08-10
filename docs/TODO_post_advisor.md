@@ -6,56 +6,50 @@
 
 ---
 
-## 🔜 下一步主線（更新 2026-08-07）
+## 🔜 下一步主線（更新 2026-08-11）
 
-> **本節是唯一的優先序清單。** 2026-08 實機校正把 forward model 改寫了(見 `docs/CALIBRATION_LOG.md` +
-> 記憶 [[forward-model-v3-bench-calibrated]]),**所有 benchmark 數字失效**,重建是現在的主線。
+> **本節是唯一的優先序清單。**
+> ✅ **benchmark 重建鏈已全部完成**(2026-08-11):forward model 校正定案、四演算法同規則重調、
+> B4 重訓裝機、S5 場景與判定準則修正、B3 平面選取修正 → `results/benchmark.csv`(45 列)、
+> 24 圖、d_min sweep、120 張分布評估**全部是最新且可引用**。數字見 STATUS §1 + 記憶
+> [[benchmark-2026-08-final]]。**主線現在轉到論文寫作。**
 
-### 🔴 P0 — benchmark 重建鏈（必須照順序）
-1. ✅ **K_sig 已裝機 2.0**(2026-08-09,60 pytest 全過)。窗口 (894, 1082) counts → K_sig ∈ (1.70, 2.06),
-   兩側都是同一個 PSF 的產物(往外漏=halo 真牆要撈,往內漏=物體邊緣假牆不能撈)。
-   實測 rmse_all 在 S1/S2/S3/S6 四場景全部最低。見 [[k-sig-retune-pending]]、`results/debug/ksig/`。
-2. ✅ **B3 已重調**(2026-08-09):`recover_bg_frac` 0.85→**0.70**,是**唯一**失效的閘門;
-   其餘(`plane_front_tol_m` / `I_thr_ratio` / `msac_inlier_thr_m`)實測**完全平坦**,
-   只有 `I_thr_ratio ≥ 0.20` 會壞(切掉牆回波本身)。窗口 (0.66, 0.79),與 OURS 同一個物理。
-2b. ✅ **B2 已複查**(2026-08-09):`alpha` 掃 1.1–4.0 **全域不敏感** → 維持 2.0。
-   **論文論點:B2 不可能靠調 alpha 變強**,限制它的是 single-target 框架。
-2c. ✅ **HR roughness 0.30 已改進 `scenes.py`**、✅ **dataset 全部重生**
-   (`data/` 7703 張、`data_preview/` 120 張;舊的留為 `*_v2_precalib/`)。
-3. 🔴 **B4 必須重訓**(舊決策已被測量推翻):B4 在舊模型上是三者最準、新模型上最差,
-   退化 2.6× B3 → 是權重脫節不是能力。**重訓包已備妥** `colab_v3.zip` + `data/_b4cache/`。
-   ⚠️ notebook 原有兩個會靜默毀掉重訓的陷阱(`GLARE_W=40` 加權版、從舊權重暖啟動)**已修**。
-4. **重跑 benchmark**:`runner --all` → `report --with-plots`(Excel 別開著 csv)。
-5. **打 tag `digital-twin-v2`**,並在 `docs/CALIBRATION_LOG.md` 補上最終 benchmark。
+### 🔴 P0 — 收尾（很短，先做完）
+1. **打 tag `digital-twin-v2`**,並在 `docs/CALIBRATION_LOG.md` 補上最終 benchmark 數字。
+2. **S4 完整環境光退化曲線**(`sweeps.py --ambient`)。目前 benchmark 只取 sweep 末點,
+   五個演算法全部 17–18 m、recall 全 0 → **那一格沒有區別力**,論文不能只放它。
+   要的是「誰先崩潰、崩潰機制各是什麼」的曲線。
 
-### 🔴 P1 — 校正留下的未決問題
-5. **`scenes.py` 的 HR 材質 roughness 要不要比照 rig 改 0.05→0.30?** rig 校正發現 0.05 讓
-   Cook-Torrance 鏡面尖峰暴衝、HR 的亮度**根本不是來自 retro 通道**。目前只改在 `tools/real_rig.py`,
-   `HR_SIGN`/`HR_CONE`/`RETRO` 仍是舊值。**改了會再動一次 benchmark → 先問**。
-6. **Excel 的 FOV 21.9°×18.3° 與推導的 3.49° 差約 6 倍** → 待使用者釐清(接收鏡頭全 FOV vs 實際掃描範圍?)。
-7. **近距場景**:`i_sat_shifts` 的 **near zone(<4.1 m)完全沒被 S1–S6 約束**(0 個像素),目前是物理外推。
-   實機目標就在 3.0 m → 需要一個近距場景才能重掃。可與 #6 擬真硬體場景合併。
+### 🔴 P1 — 論文寫作（主線）
+3. **寫 Ch6 內文**,大綱已備妥 `docs/CH6_results_outline.md`(三層架構:案例→分布→極限)。
+   **§6.1 / §6.2 / §6.10 / §6.11 現在就能寫**(方法、物理層、失效模式、效度威脅,不依賴新數字)。
+   頭牌 = **§6.2 回波存活的共同極限 + 2σ 定律**([[echo-survival-shared-limit]]、
+   [[two-sigma-resolution-law]]):把「我調了參數」升級成「我量出了系統的物理極限」。
+4. **寫 Ch5 內文**(`docs/CH5_digital_twin_outline.md`,14 圖已完成)。§5.7 加校正一節 + 效度威脅
+   (P2 的 #8/#9/#10)。**B4 已重訓,原本「沿用校正前權重」的威脅條目要改寫成正面證據**:
+   用校正前孿生訓練的模型在校正後世界從最佳掉到最差(2.919 vs 0.196)→ 孿生保真度確實影響結論。
+5. **加消融實驗**(Ch6 §6.8,目前完全沒有,`two_layer=False` 已可重現舊版):
+   ① 兩層 vs 單層 Stage 3 ② cond_A/B/C 逐一移除 ③ distance-adaptive I_sat vs 固定門檻。
+   **口試一定會問,成本極低。**
+6. **報告敘事全面重寫**:`docs/PAPER_KNOWLEDGE_BASE.md`、`REPORT.md` §3、所有 PPTX 產生器
+   都要依新數字重來(舊數字全部失效)。
 
-### 🟡 P2 — 已識別的模型缺口（誠實記錄,不急著修）
-8. **HR 垂直 halo**:實測 7 px、模型只有 2 px。水平服從高斯律、垂直不服從 → 疑似高通量下的**列間串擾**,
-   是另一個機制。3 個資料點不夠擬合,列為 Ch5 效度威脅 + future work。
-9. **`beam_uniform=True` 仍未改**(非均勻光束)。深度圖對光束剖面只有弱約束、且與 PSF 寬度互相補償,
-   刻意不從這批資料擬合。要改需要 per-pixel count 資料。
-10. **σ 的角度 vs 像素換算**:目前用角度換算(×1.394)。但強烈的各向異性(σy≪σx)反而暗示水平展延
-    可能是 **32 通道間的電性串擾**(那就該按像素換算)。本批資料無法區分,已量化兩者下游差異。
+### 🟡 P2 — 已識別的模型缺口（誠實記錄,不修,寫進 Ch5 效度威脅）
+7. **HR 垂直 halo**:實測 7 px、模型只有 2 px → 疑似高通量下的**列間串擾**,是另一個機制。
+8. **`beam_uniform=True`**(非均勻光束未擬合)。與 PSF 寬度互相補償,本批資料無法區分。
+9. **σ 的角度 vs 像素換算歧義**:強各向異性反而暗示可能是 32 通道間的電性串擾。
+10. **dataset 的 T7–T9 stripe 仍是 3–8 px**(低於 2σx),**刻意不改** —— dataset 是分布樣本,
+    含低於解析極限的案例是合理壓力測試。但 §6.4 分析時**必須標明**,不可讀成一般性能落差。
 
-### 🟡 P3 — 論文
-11. **寫 Ch5 內文**(`docs/CH5_digital_twin_outline.md`,**14 圖已全部完成**,fig5-10 於 2026-08-07 解鎖)。
-    §5.7 要加校正一節 + 效度威脅(#8/#9/#10 + 「B4 沿用校正前權重」)。
-12. **Ch6 = benchmark + 實測 + 適用範圍/失效模式**(含教授要的**修正後最終深度圖** before/after)。
-    **等 P0 完成才有數字可寫。**
-13. **報告敘事全面重寫**:三軸三贏的**數字**全部失效;`docs/PAPER_KNOWLEDGE_BASE.md`、`REPORT.md` §3、
-    所有 PPTX 產生器都要依新數字重來。
+### 🟡 P3 — 未決問題（等使用者/硬體）
+11. **Excel 的 FOV 21.9°×18.3° 與推導的 3.49° 差約 6 倍** → 待釐清。
+12. **近距場景**:`i_sat_shifts` 的 near zone(<4.1 m)**完全沒被 S1–S6 約束**,目前是物理外推,
+    而實機目標就在 3.0 m。需要一個近距場景才能重掃。可與「#6 擬真硬體場景」合併(需硬體規格)。
 
 ### 🟢 P4 — 順手
-14. **#2 術語**:全專案 `hardware-reducible` → `hardware-friendly`(CLAUDE.md、舊 `build()` 44 頁版、
-    `tools/report_stage1_figures.py` 圖標題)。
-15. **#4 完整 d_min(R, 角度) sweep**(`sweeps.py --lateral` 目前只有 axis-aligned)。
+13. **#2 術語**:全專案 `hardware-reducible` → `hardware-friendly`。
+14. **d_min(R, 角度) 的完整 sweep**:目前 `sweeps.py --lateral` 只有 axis-aligned;
+    benchmark 有四個 roll 角但 sweep 沒有。
 
 **已完成不再列**:#1 veiling、#1b optics 重校、#3 BRDF 圖、#5 radar、#8 取消 S6 sweep、120 張評估、
 Ch2/Ch3/Ch4/Ch5 全部論文圖、2026-08 實機校正與 OURS 兩層版。

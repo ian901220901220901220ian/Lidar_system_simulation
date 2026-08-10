@@ -197,6 +197,11 @@ echo_valid_thr = K_sig × noise_floor × cm_size
 S[b] = sum(h[b : b + cm_size])    # sliding CoM sum, b in [0, T-cm_size]
 is_peak[b] = (S[b] > S[b-1]) ∧ (S[b] > S[b+1]) ∧ (S[b] > echo_valid_thr)
 {peak_1, peak_2} = TOP-2 of {S[b] | is_peak[b]} BY COUNT
+# ⚠️ peak_2 必須滿足 peak_2.bin > peak_1.bin(2026-08-11 新增)
+#    背景依定義在遮蔽它的表面後面,所以更近的峰不可能是背景。
+#    少了這條,寬 PSF(σx=6.97px)會讓相鄰物體的回波滲進彼此,
+#    cond_B 就把「鄰居物體」當背景撈走(S3:HR 圓柱 99.4% 被撒到人體柱)。
+#    硬體成本 = 一個比較器。
 # peak_1.count >= peak_2.count
 # peak_1.bin / peak_2.bin 各自記錄位置
 
@@ -308,7 +313,11 @@ for each echo p:
 
 Step 2: MSAC Background-Plane Fit
 ─────────────────────────────────
-MSAC fit the dominant plane over ALL echoes = the background geometry
+MSAC over ALL echoes; 在 inlier 數 >= 0.5×最佳者的候選平面中取「最遠」的 = 背景幾何
+# ⚠️ 不是取「支撐最多」(2026-08-11 修正)。眩光會製造前景點:blooming 把亮標的的
+#    回波複製到整片 halo,背景回波則被遮擋+削弱 → 前景平面的 inlier 可能真的比較多
+#    (實測 S5:4.5m 前景 7545 vs 28m 牆 5755)。取眾數會鎖到前景,B3 便退化成 B1。
+#    背景是「最遠的表面」,與 OURS 的 peak_2 方向約束是同一條物理。
 each echo → inlier (on background plane) / outlier (foreground or ghost in front of it)
 
 Step 3: Occlusion-based Recovery (核心)

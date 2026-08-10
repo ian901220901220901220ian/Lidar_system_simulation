@@ -149,7 +149,18 @@ def s5_lateral_resolution(config, range_m, gap_cm, roll_deg=0.0) -> Scene:
     blooming halo cuts across the gap at an angle) - the point of the S5 rotation study.
     """
     sc = Scene(name=f"s5_R{range_m}_d{gap_cm}cm_r{int(roll_deg)}", background=_background(config))
-    stripe_w = 0.05                                  # 5cm physical width (fine resolution feature, not px-scaled)
+    # Stripe width is fixed in PIXELS, not metres, because this scene measures RESOLUTION:
+    # the variable under study is the gap, so the targets must subtend the same angle at every
+    # range or the experiment confounds "can it resolve the gap" with "is the target still
+    # visible". The old fixed 5 cm shrank to ~2 px by 15 m, which is what made the far end of
+    # the sweep noisy.
+    # 15 px sits just above 2*psf_sigma_x = 13.9 px, the width below which the PSF floods an
+    # object with background light from both edges and any "is there a background echo here"
+    # test erases it (docs/CH6_results_outline.md 6.2.4). At 5 cm / ~7 px the stripes were
+    # BELOW that line, so OURS kept only 11-44% of them and B3 0-2%, and the resolution verdict
+    # was being satisfied by erasure rather than by resolving anything. At 15 px OURS keeps
+    # 100% and B3 89-100%, so the gap measurement is about the gap again.
+    stripe_w = _size_for_px(config, 15, range_m)
     half = gap_cm / 100.0 / 2.0 + stripe_w / 2.0     # stripe center to optical axis (along the gap axis)
     r = np.deg2rad(roll_deg)
     c, s = np.cos(r), np.sin(r)
