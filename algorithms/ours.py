@@ -52,11 +52,17 @@ class OursAdaptiveGlare(AlgorithmBase):
     name = "OURS"
     category = AlgorithmCategory.PRE_PROCESSING
 
-    def __init__(self, config=None, two_layer: bool = True):
+    def __init__(self, config=None, two_layer: bool = True,
+                 farther_peak2_only: bool = True):
         p = ALGORITHM_CONFIG['ours']
         # two_layer=False reproduces the superseded per-channel A&B&C rule, kept only for
         # the before/after comparison.
         self.two_layer = two_layer
+        # farther_peak2_only: require peak_2 to sit BEHIND peak_1 (see _top2_peaks).
+        # Measured over S1/S2/S3/S5(rot0,rot90)/S6: S3 improves (rmse 3.219->2.933,
+        # mIoU 0.626->0.726, ghost 2410->1932) and every other scene is bit-identical,
+        # because in a single-object scene the background already IS the farther peak.
+        self.farther_peak2_only = farther_peak2_only
         self.K_sig = p['K_sig']
         self.cm_size = p['cm_size']
         self.delta_T = p['delta_T_bins']
@@ -127,6 +133,14 @@ class OursAdaptiveGlare(AlgorithmBase):
         b = np.arange(nb)
         near_peak1 = np.abs(b[None, None, :] - peak1_idx[..., None]) <= self.cm_size
         peak_S = np.where(near_peak1, _NEG, peak_S)
+        if self.farther_peak2_only:
+            # peak_2 exists to recover the BACKGROUND, and a background is by definition
+            # BEHIND the surface that occludes it, so a nearer peak can never be one.
+            # Without this the wide calibrated PSF bleeds neighbouring objects into each
+            # other and cond_B recovers a pixel onto its NEIGHBOUR: on S3 it sent 99.4% of
+            # the 11.8 m cylinder's lost pixels to the 7.9 m pole. One comparator in
+            # hardware, so it keeps the Section 5.3 add/compare/shift budget.
+            peak_S = np.where(b[None, None, :] <= peak1_idx[..., None], _NEG, peak_S)
         peak2_idx = np.argmax(peak_S, axis=-1)
         peak2_val = np.take_along_axis(peak_S, peak2_idx[..., None], axis=-1)[..., 0]
         return peak1_idx, peak1_val, peak2_idx, peak2_val
