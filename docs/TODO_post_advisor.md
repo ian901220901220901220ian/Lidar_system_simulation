@@ -16,9 +16,13 @@
 
 ### 🔴 P0 — 收尾（很短，先做完）
 1. **打 tag `digital-twin-v2`**,並在 `docs/CALIBRATION_LOG.md` 補上最終 benchmark 數字。
-2. **S4 完整環境光退化曲線**(`sweeps.py --ambient`)。目前 benchmark 只取 sweep 末點,
-   五個演算法全部 17–18 m、recall 全 0 → **那一格沒有區別力**,論文不能只放它。
-   要的是「誰先崩潰、崩潰機制各是什麼」的曲線。
+2. ✅ **S4 完整環境光退化曲線已跑**(2026-08-11)。**揭露一個必須誠實處理的結果**:
+   OURS 在 10000 kcps 乾淨崩潰(rmse 7.150 = B1),且 **OURS 與 B4 對環境光非單調、
+   都在 3000 最佳 = 各自被調校的點附近**。成因結構性:`echo_valid_thr ∝ ambient`。
+   B3 因閘門是相對量而最穩健。→ 論文寫成「絕對 vs 相對門檻的架構取捨」+ 明確 future work
+   (硬體即時量測 ambient 更新 noise_floor)。詳見 STATUS §1 與 CH6 §6.5.2。
+2b. **(選用)補跑 S4 的 recall/mIoU**:目前 `s4_ambient_sweep.csv` 只有 `depth_rmse`
+   與 `valid_fraction`。
 
 ### 🔴 P1 — 論文寫作（主線）
 3. **寫 Ch6 內文**,大綱已備妥 `docs/CH6_results_outline.md`(三層架構:案例→分布→極限)。
