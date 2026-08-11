@@ -47,7 +47,7 @@
 | **5-7** | 死區與觸發機率 | C | `ch5_figures.drawio#fig5-7` / `fig5-7_deadtime_trigger` | 🟢 v2（上 λ_k 藍 bar／下 P(k) 橘 bar 對齊；死區窗只遮一段後 recovered 再觸發；公式=spad_model.py:143 死區窗版；字 24） |
 | **5-8** | blooming 橫向 PSF | C | `ch5_figures.drawio#fig5-8` / `fig5-8_blooming_psf` | 🟢 v2（上排 11 格橫向漸淡＋高斯 PSF；下排 3 格垂直 σy=0 不擴散；gated by material AND intensity；字 24） |
 | **5-9** | Ground truth 分層資訊 | D | `plots/fig5_9_ground_truth_layers.py` → `figures/fig5-9_ground_truth_layers.{pdf,png}` | 🟢 大字大圖（2×2：true_distance / object_id 離散 / is_glare_affected 遮罩 / 背景層；深度色階常數 0–30 同 Ch.6） |
-| **5-10** | 模擬與實機對照 @2.889 m | D | 待寫（需實機資料 argparse 骨架） | 🚫 **BLOCKED — 等實機 count/depth 資料** |
+| **5-10** | 模擬與實機對照 @2.889 m（深度讀出量化為 8 bins = 3.0 m） | D | `plots/fig5_10_sim_vs_real.py` | 🟡 **已解除阻塞**（實機資料已取得，校正見 CALIBRATION_LOG 附錄 A）|
 | **5-11** | normal vs HR bloom check | D | `plots/fig5_11_bloom_check.py` → `figures/fig5-11_bloom_check.{pdf,png}` | 🟢 大字大圖（1×3：GT ｜ normal 乾淨(err 0.10m) ｜ HR bloom halo(err 0.51m)；同幾何只差材質；glare halo 標注） |
 | **5-12** | ambient 直方圖退化 | D | `plots/fig5_12_ambient_degradation.py` → `figures/fig5-12_ambient_degradation.{pdf,png}` | 🟢 大字大圖（1k/4k/20k/80k 直方圖疊；floor 25→367 上升、80k echo 淹沒；SNR 18→1.2 於 stdout） |
 | **5-13** | 六場景俯視示意 | B | `ch5_figures.drawio#fig5-13` / `fig5-13_scenes_topdown` | 🟢 v2（2×3 俯視：S1 牆／S2 HR／S3 多物 HR+藍圓+HR圓柱／S4 ambient 黃箭頭／S5 兩紅條 d+roll／S6 ΔR；紅=HR 藍=非HR 灰=牆；字 24） |
