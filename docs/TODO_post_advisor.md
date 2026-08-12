@@ -15,7 +15,7 @@
 > [[benchmark-2026-08-final]]。**主線現在轉到論文寫作。**
 
 ### 🔴 P0 — 收尾（很短，先做完）
-1. **打 tag `digital-twin-v2`**,並在 `docs/CALIBRATION_LOG.md` 補上最終 benchmark 數字。
+1. **打 tag `digital-twin-v2`**。(✅ `CALIBRATION_LOG.md` 已補附錄 A;**正文與附錄衝突處以附錄 A 為準**)
 2. ✅ **S4 完整環境光退化曲線已跑**(2026-08-11)。**揭露一個必須誠實處理的結果**:
    OURS 在 10000 kcps 乾淨崩潰(rmse 7.150 = B1),且 **OURS 與 B4 對環境光非單調、
    都在 3000 最佳 = 各自被調校的點附近**。成因結構性:`echo_valid_thr ∝ ambient`。
@@ -25,7 +25,10 @@
    與 `valid_fraction`。
 
 ### 🔴 P1 — 論文寫作（主線）
-3. **寫 Ch6 內文**,大綱已備妥 `docs/CH6_results_outline.md`(三層架構:案例→分布→極限)。
+3. 🔜 **正在進行:用 Claude chat 生成 Ch5/Ch6/Ch7 內文**(工作流見 [[thesis-generation-workflow]])。
+   三個對話 A=Ch5、B=Ch6、**C=Ch7 必須等 A/B 正文完成**。每章生完**拿 `results/*.csv` 逐格核對數字**。
+   ✅ Ch5 大綱 §5.7/§5.9 已改寫成校正後版本;Ch6 大綱含全部最終數字。
+3b. **寫 Ch6 內文**,大綱已備妥 `docs/CH6_results_outline.md`(三層架構:案例→分布→極限)。
    **§6.1 / §6.2 / §6.10 / §6.11 現在就能寫**(方法、物理層、失效模式、效度威脅,不依賴新數字)。
    頭牌 = **§6.2 回波存活的共同極限 + 2σ 定律**([[echo-survival-shared-limit]]、
    [[two-sigma-resolution-law]]):把「我調了參數」升級成「我量出了系統的物理極限」。
