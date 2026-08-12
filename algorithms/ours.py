@@ -53,8 +53,21 @@ class OursAdaptiveGlare(AlgorithmBase):
     category = AlgorithmCategory.PRE_PROCESSING
 
     def __init__(self, config=None, two_layer: bool = True,
-                 farther_peak2_only: bool = True):
+                 farther_peak2_only: bool = True,
+                 disable_conds=(), fixed_isat_shift: int = None):
         p = ALGORITHM_CONFIG['ours']
+        # --- ablation knobs (Section 6.8); the shipped algorithm uses the defaults ---
+        # disable_conds: any of 'A','B','C' -> that Stage-3 condition is forced True.
+        #   Caveat for 'B': only the Stage-3 test is removed. peak_2 itself is still found
+        #   under echo_valid_thr in Stage 1 (_top2_peaks), because without ANY validity gate
+        #   there is no candidate to recover onto -- so this measures the marginal value of
+        #   re-testing the 2nd peak at decision time, not of the threshold as a whole.
+        # fixed_isat_shift: replace the 3-zone distance LUT with one shift at every range,
+        #   isolating the contribution of the distance adaptation in Stage 2.
+        self._disabled = frozenset(disable_conds)
+        if not self._disabled <= frozenset("ABC"):
+            raise ValueError(f"disable_conds must be a subset of 'ABC', got {disable_conds}")
+        self.fixed_isat_shift = fixed_isat_shift
         # two_layer=False reproduces the superseded per-channel A&B&C rule, kept only for
         # the before/after comparison.
         self.two_layer = two_layer
@@ -163,6 +176,9 @@ class OursAdaptiveGlare(AlgorithmBase):
         pulses triggered here' -> too bright for a normal target -> halo candidate."""
         d = bin_to_meter(peak1_center_bin)                           # (H,W) m
         N = self._N_pulses
+        if self.fixed_isat_shift is not None:                        # ablation: no LUT
+            base = np.full(d.shape, N >> self.fixed_isat_shift)
+            return base.astype(np.float64) + noise_floor
         n0, n1, n2 = self.i_sat_shifts                               # tunable per-zone shifts
         base = np.where(d < self.zone_short_max_m, N >> n0,          # near zone
                         np.where(d < self.zone_mid_max_m, N >> n1,   # mid zone
@@ -236,6 +252,14 @@ class OursAdaptiveGlare(AlgorithmBase):
         G_left = np.zeros((H, W), dtype=bool); G_left[:, 1:] = link    # linked to c-1
         G_right = np.zeros((H, W), dtype=bool); G_right[:, :-1] = link  # linked to c+1
         cond_C = G_left | G_right      # at least one neighbour is on the same surface
+
+        # ablation (Section 6.8): force a condition True to measure what it contributes.
+        if "A" in self._disabled:
+            cond_A = has_peak1
+        if "B" in self._disabled:
+            cond_B = has_peak2         # Stage-1 gate still applies; see __init__ caveat
+        if "C" in self._disabled:
+            cond_C = np.ones((H, W), dtype=bool)
 
         if self.two_layer:
             trigger = cond_A & cond_B & cond_C                         # Layer 1
