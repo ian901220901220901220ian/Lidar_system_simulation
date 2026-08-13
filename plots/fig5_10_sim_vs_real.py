@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """Figure 5-10: bench capture vs digital twin, before and after PSF calibration.
 
-Three targets of identical geometry (5.1 x 10.86 cm at 3.0 m, matte black / white /
-retroreflective) against a screen at 4.547 m, measured on the 32x32 prototype. Each
+Three targets of identical geometry (5.1 x 10.86 cm at 2.889 m, matte black / white /
+retroreflective) against a screen at 4.547 m, measured on the 32x32 prototype. The depth
+read-out quantises 2.889 m to 8 bins ~ 3.0 m at the 0.375 m step, so both numbers are
+correct and refer to different things (CALIBRATION_LOG appendix A). Each
 target's depth footprint spreads sideways well past its true outline; how far it spreads
 is what the calibration has to reproduce.
 
@@ -44,8 +46,25 @@ def collect() -> dict:
         row = {}
         for mat, _ in MATERIALS:
             bins, valid = get_bins(mat)
-            row[mat] = {"bins": bins, "valid": valid,
-                        "bloom": bloom_extents(bins, valid, fp, OBJ_BIN, BG_BIN)}
+            bl = bloom_extents(bins, valid, fp, OBJ_BIN, BG_BIN)
+            # Per-side extents. halo_x_px is their mean, and the two sides differ (the
+            # white target reaches 4.5 px left and 8.6 px right); the retro target's right
+            # side stops exactly at the dead columns, so that side is a LOWER BOUND.
+            #
+            # Convention matters here. halo_x_px = (occupied_width - true_width)/2 measures
+            # to the OUTER PIXEL EDGE, so the per-side values must too (left_col - 0.5,
+            # right_col + 0.5) or they will not average back to it. Measuring to pixel
+            # CENTRES instead gives values 0.5 px smaller -- that is where the 6.0 / 9.1
+            # pair recorded for the retro target in CALIBRATION_LOG comes from, and both
+            # conventions are printed below so the two can never be confused again.
+            bl["halo_left_px"] = fp.col0 - (bl["left_col"] - 0.5)
+            bl["halo_right_px"] = (bl["right_col"] + 0.5) - fp.col1
+            bl["halo_left_centre_px"] = fp.col0 - bl["left_col"]
+            bl["halo_right_centre_px"] = bl["right_col"] - fp.col1
+            dead = np.where(~valid.any(axis=0))[0]
+            bl["right_is_bound"] = bool(np.any(dead == bl["right_col"] + 1))
+            bl["left_is_bound"] = bool(np.any(dead == bl["left_col"] - 1))
+            row[mat] = {"bins": bins, "valid": valid, "bloom": bl}
         out["rows"][title] = row
 
     record("Measured", lambda m: (lambda r: (r["bins"], r["valid"]))(
@@ -81,7 +100,9 @@ def _maps(data, out_png):
                     transform=ax.transAxes, ha="center", va="top", fontsize=18)
     cb = fig.colorbar(im, ax=axes.ravel().tolist(), shrink=0.55, pad=0.02, location="right")
     cb.set_label("TDC bin  (0.375 m)")
-    fig.suptitle("Depth footprint spread: bench capture vs digital twin", y=0.935)
+    fig.suptitle("Depth footprint spread: bench capture vs digital twin\n"
+                 "target at 2.889 m (read out as 8 bins $\\approx$ 3.0 m; step 0.375 m), "
+                 "screen at 4.547 m", y=0.945)
     fig.text(0.5, 0.055, "dashed white = true target outline    orange = depth claimed by the target",
              ha="center", fontsize=19)
     fig.savefig(out_png, bbox_inches="tight")
@@ -91,34 +112,111 @@ def _maps(data, out_png):
 
 
 def _bars(data, out_png):
-    titles = list(data["rows"])
+    """Hold-out check: black and white set the PSF width, the retro target tests it.
+
+    Only two bars per material -- measurement against the CALIBRATED twin. The
+    before/after story is already carried by the three rows of fig 5-10; what this figure
+    has to isolate is which points were fitted and which one was not.
+    """
     mats = [m for m, _ in MATERIALS]
-    colours = [C["truth"], C["glare"], C["filtered"]]
-    fig, axes = plt.subplots(1, 2, figsize=(16.5, 6.4))
-    for ax, key, name in zip(axes, ["halo_x_px", "halo_y_px"],
-                             ["Horizontal halo (px per side)", "Vertical halo (px)"]):
-        x = np.arange(len(mats)); w = 0.27
-        for k, title in enumerate(titles):
-            vals = [data["rows"][title][m]["bloom"][key] for m in mats]
-            ax.bar(x + (k - 1) * w, vals, w, label=title, color=colours[k],
-                   edgecolor="black", linewidth=1.2)
-        ax.set_xticks(x); ax.set_xticklabels([LABELS[m] for m in mats])
-        ax.set_title(name); ax.axhline(0, color="black", lw=1.4)
-        ax.grid(axis="x", alpha=0)
-    axes[0].set_ylim(-1.5, 13.0)
-    axes[0].legend(frameon=True, loc="upper left")
-    # The retro target's measured halo runs into the dead columns, so it is a lower bound;
-    # it is also the point held out of the horizontal fit, making it a genuine prediction.
-    axes[0].annotate("", xy=(2 - w, 9.6), xytext=(2 - w, 8.2),
-                     arrowprops=dict(arrowstyle="->", lw=2.4, color="black"))
-    axes[0].text(1.62, 9.9, "measured value is a\nlower bound (clipped);\nheld out of the fit",
-                 fontsize=16, ha="center", va="bottom")
-    fig.suptitle("Halo size before and after calibration", y=1.02)
-    fig.tight_layout()
+    meas = [data["rows"]["Measured"][m]["bloom"] for m in mats]
+    twin = [data["rows"]["Twin, after"][m]["bloom"] for m in mats]
+
+    x = np.arange(len(mats))
+    w = 0.34
+    fig, ax = plt.subplots(figsize=(12.5, 7.4))
+
+    for i, (m, bl) in enumerate(zip(mats, meas)):
+        held = (m == "HR")
+        ax.bar(i - w / 2, bl["halo_x_px"], w, color=C["truth"],
+               hatch="//" if held else "", edgecolor="white" if held else "black",
+               linewidth=1.4, label="Measured" if i == 0 else None, zorder=3)
+        # the two sides differ, so show the range rather than implying a single number
+        lo, hi = bl["halo_left_px"], bl["halo_right_px"]
+        lo, hi = min(lo, hi), max(lo, hi)
+        # purple, not black: the lower cap falls INSIDE the (black) measured bar and would
+        # otherwise be invisible, while the upper cap sits on the white background
+        ax.errorbar(i - w / 2, bl["halo_x_px"],
+                    yerr=[[bl["halo_x_px"] - lo], [hi - bl["halo_x_px"]]],
+                    fmt="none", ecolor=C["aux"], elinewidth=3.0, capsize=9, capthick=3.0,
+                    zorder=5)
+        if bl["right_is_bound"] or bl["left_is_bound"]:
+            ax.annotate("", xy=(i - w / 2, hi + 1.15), xytext=(i - w / 2, hi + 0.1),
+                        arrowprops=dict(arrowstyle="-|>", lw=3.0, color=C["aux"]),
+                        zorder=5)
+
+    for i, (m, bl) in enumerate(zip(mats, twin)):
+        held = (m == "HR")
+        ax.bar(i + w / 2, bl["halo_x_px"], w, color=C["glare"],
+               hatch="//" if held else "", edgecolor="white" if held else "black",
+               linewidth=1.4, label="Calibrated twin" if i == 0 else None, zorder=3)
+
+    ax.axvspan(1.5, 2.5, color=C["filtered"], alpha=0.12, zorder=0)
+    ax.text(2.0, 12.5, "HR was NOT part of the fit",
+            ha="center", va="bottom", fontsize=17, color=C["filtered"])
+
+    ax.set_xticks(x)
+    ax.set_xticklabels([f"{LABELS[m]}\n{'★ hold-out prediction' if m == 'HR' else 'fitted'}"
+                        for m in mats])
+    ax.set_ylabel("Horizontal halo (px per side)")
+    ax.set_title("PSF width is fitted on two targets and predicted on the third",
+                 pad=14)
+    ax.set_ylim(0, 14.0)
+    ax.grid(axis="x", alpha=0)
+    ax.legend(frameon=True, loc="upper left")
+    ax.annotate("right side runs into\ndead columns 27-28:\na lower bound",
+                xy=(2 - w / 2, meas[2]["halo_right_px"] + 1.3), xytext=(1.02, 11.6),
+                fontsize=16, ha="center",
+                arrowprops=dict(arrowstyle="->", lw=2.2, color="black"))
+    fig.text(0.5, -0.04, "purple bars = the two sides of the halo (they are not symmetric); "
+             "bar height = their mean, the quantity the fit uses",
+             ha="center", fontsize=16)
+
     fig.savefig(out_png, bbox_inches="tight")
     fig.savefig(out_png[:-4] + ".pdf", bbox_inches="tight")
     plt.close(fig)
     print(f"saved -> {out_png}")
+
+
+# Fixed bench observations this figure must reproduce (docs/CALIBRATION_LOG.md).
+# If the script stops matching them, the calibration has drifted -- do NOT hand-write them.
+EXPECTED = {
+    ("Measured", "black", "halo_x_px"): 1.54,
+    ("Measured", "white", "halo_x_px"): 6.54,
+    ("Twin, after", "black", "halo_x_px"): 1.54,
+    ("Twin, after", "white", "halo_x_px"): 6.54,
+    ("Twin, after", "HR", "halo_x_px"): 9.04,      # the held-out prediction
+    # The retro target's measured spread, to pixel CENTRES -- the convention the
+    # 6.0 / >=9.1 pair in CALIBRATION_LOG was recorded in (see collect()).
+    ("Measured", "HR", "halo_left_centre_px"): 6.0,
+    ("Measured", "HR", "halo_right_centre_px"): 9.1,   # lower bound (dead columns)
+}
+EXPECTED_COUNT_RATIO = (1.0, 4.0, 12.0)
+
+
+def verify(data, tol=0.15):
+    """Check the computed values against the recorded bench observations."""
+    from tools.real_rig import target_counts
+
+    bad = []
+    for (row, mat, key), want in EXPECTED.items():
+        got = data["rows"][row][mat]["bloom"][key]
+        ok = abs(got - want) <= tol
+        print(f"  {'OK ' if ok else 'BAD'}  {row:<13} {LABELS[mat]:<17} {key:<15} "
+              f"got {got:6.2f}  expected {want:6.2f}")
+        if not ok:
+            bad.append((row, mat, key, got, want))
+
+    counts = target_counts()
+    base = counts["black"]
+    ratio = tuple(round(counts[m] / base, 1) for m, _ in MATERIALS)
+    ok = all(abs(a - b) <= 0.2 for a, b in zip(ratio, EXPECTED_COUNT_RATIO))
+    print(f"  {'OK ' if ok else 'BAD'}  count ratio black:white:HR = "
+          f"{' : '.join(f'{r:.1f}' for r in ratio)}  "
+          f"expected {' : '.join(f'{r:.1f}' for r in EXPECTED_COUNT_RATIO)}")
+    if not ok:
+        bad.append(("counts", "-", "ratio", ratio, EXPECTED_COUNT_RATIO))
+    return bad
 
 
 def main() -> None:
@@ -130,12 +228,21 @@ def main() -> None:
     _bars(data, os.path.join(figs, "fig5-10b_halo_calibration.png"))
 
     print(f"\n{'':>14}" + "".join(f"{LABELS[m]:>18}" for m, _ in MATERIALS))
-    for key in ["halo_x_px", "halo_y_px"]:
+    for key in ["halo_x_px", "halo_left_px", "halo_right_px",
+                "halo_left_centre_px", "halo_right_centre_px", "halo_y_px"]:
         print(f"  {key}")
         for title in data["rows"]:
             vals = "".join(f"{data['rows'][title][m]['bloom'][key]:>18.2f}"
                            for m, _ in MATERIALS)
             print(f"{title:>14}{vals}")
+
+    print("\nacceptance check against the recorded bench observations:")
+    bad = verify(data)
+    if bad:
+        raise SystemExit(f"\n{len(bad)} value(s) no longer match the bench observations. "
+                         "The calibration has drifted - investigate before using these "
+                         "figures; do not hand-write the numbers.")
+    print("\nall acceptance values reproduced.")
 
 
 if __name__ == "__main__":

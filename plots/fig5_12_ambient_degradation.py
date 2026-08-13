@@ -3,8 +3,9 @@
 
 Same background-wall pixel (S1 flat), forward-modelled at several ambient rates. As
 ambient rises the noise floor climbs across every bin until the wall echo is buried --
-the SNR-driven failure mode the digital twin must reproduce. Inset: peak/floor SNR vs
-ambient (falls below ~1 => echo submerged).
+the SNR-driven failure mode the digital twin must reproduce. Peak/floor SNR and the
+acceptance checks (floor rising, SNR falling, echo overtaken) are computed by the run
+and printed; the caption quotes the best and worst SNR.
 
 Run:  .venv-figs/Scripts/python.exe plots/fig5_12_ambient_degradation.py
 """
@@ -19,7 +20,10 @@ from simulator.histogram import Simulator
 from simulator import scenes as S
 from plots.ch5_style import set_ch5_style
 
-AMBIENTS = [1000.0, 4200.0, 20000.0, 80000.0]     # kcps
+# The operating point comes from the live config so the middle trace can never drift away
+# from the level the rest of the thesis is calibrated at.
+OPERATING = float(SYSTEM_CONFIG['ambient_kcps'])
+AMBIENTS = [1000.0, OPERATING, 20000.0, 80000.0]     # kcps
 COLORS = ['#56B4E9', '#0072B2', '#E69F00', '#D55E00']
 LSTYLES = ['-', '--', '-.', ':']
 
@@ -48,30 +52,52 @@ def main():
     peaks = [h[echo_bin - 3:echo_bin + 4].max() for h in hists]
     snr = [p / max(f, 1e-9) for p, f in zip(peaks, floors)]
 
+    # Is the wall echo still the tallest thing in the histogram? Bins 0-1 always carry a
+    # start-of-frame artefact, so they are excluded; what matters is whether some OTHER
+    # bin overtakes the echo, which is how the failure actually presents.
+    tallest = []
+    for h in hists:
+        h2 = h.copy(); h2[:2] = 0
+        tallest.append((int(np.argmax(h2)), float(h2.max())))
+    echo_is_tallest = [abs(b - echo_bin) <= 3 for b, _ in tallest]
+
     fig, ax = plt.subplots(figsize=(8.2, 5.8))
     for h, f, a, c, ls in zip(hists, floors, AMBIENTS, COLORS, LSTYLES):
         ax.step(bins, h, where='mid', color=c, ls=ls, lw=2.8,
                 label=f'{a/1000:.0f}k kcps')
         ax.axhline(f, color=c, ls=':', lw=1.6, alpha=0.7)
 
-    ax.annotate('noise floor rises', xy=(9, floors[2]), xytext=(27, 205), ha='center',
+    ax.annotate('noise floor rises\nwith ambient', xy=(22, floors[3]), xytext=(30, 215),
+                ha='center', fontsize=18, color='0.15',
+                arrowprops=dict(arrowstyle='->', color='0.35', lw=2.2))
+
+    # The highest-ambient trace is the one that matters: if some other bin has overtaken
+    # the wall echo, say so and point at it, otherwise the clipped y-axis hides the proof.
+    if not echo_is_tallest[-1]:
+        b_top, v_top = tallest[-1]
+        ax.annotate(f'at {AMBIENTS[-1]/1000:.0f}k the tallest bin is no longer the wall\n'
+                    f'echo: bin {b_top} reaches {v_top:.0f} counts (clipped here)',
+                    xy=(b_top + 2, 665), xytext=(45, 605), ha='center',
+                    fontsize=17, color=COLORS[3],
+                    arrowprops=dict(arrowstyle='->', color=COLORS[3], lw=2.4))
+    ax.annotate('wall echo', xy=(echo_bin, peaks[3]), xytext=(63, 560), ha='center',
                 fontsize=18, color='0.15',
                 arrowprops=dict(arrowstyle='->', color='0.35', lw=2.2))
-    ax.annotate('echo submerged\n(high ambient)', xy=(echo_bin, peaks[3]),
-                xytext=(56, 560), ha='center',
-                fontsize=18, color=COLORS[3], fontweight='bold',
-                arrowprops=dict(arrowstyle='->', color=COLORS[3], lw=2.4))
 
     ax.set_xlabel('Time bin  (→ distance)')
     ax.set_ylabel('Photon count')
     ax.set_xlim(0, T - 1)
     ax.set_ylim(0, 680)      # clip the bin-0 pile-up spike so the floor/echo detail shows
     ax.grid(True, ls='--', alpha=0.3)
-    ax.legend(loc='upper left', title='ambient', framealpha=0.95,
-              ncol=2, columnspacing=1.0)
+    # legend below the axes: at high ambient every corner of the plot is occupied
+    ax.legend(loc='upper center', bbox_to_anchor=(0.5, -0.22), title='ambient',
+              framealpha=0.95, ncol=4, columnspacing=1.0)
+    fig.text(0.5, -0.19,
+             f'Peak/floor SNR falls from {max(snr):.1f} at {AMBIENTS[0]/1000:.0f}k kcps '
+             f'to {min(snr):.1f} at {AMBIENTS[-1]/1000:.0f}k; '
+             f'the operating point is {OPERATING/1000:.1f}k (SNR {snr[1]:.1f}).',
+             ha='center', va='top', fontsize=17)
 
-    # SNR (peak/floor) vs ambient is reported in stdout for the caption:
-    #   1k->18.3, 4k->5.3, 20k->1.8, 80k->1.2  (falls to ~1 = echo lost)
     fig.tight_layout()
     out_png = os.path.normpath(os.path.join(
         os.path.dirname(__file__), '..', 'figures', 'fig5-12_ambient_degradation.png'))
@@ -79,8 +105,27 @@ def main():
     fig.savefig(out_png[:-4] + '.pdf', bbox_inches='tight')
     plt.close(fig)
     print(f'saved -> {out_png}')
-    for a, f, p, s in zip(AMBIENTS, floors, peaks, snr):
-        print(f'  ambient={a:>8.0f}  floor={f:6.1f}  peak={p:6.1f}  SNR={s:5.2f}')
+    for a, f, p, s, (tb, tv), ok in zip(AMBIENTS, floors, peaks, snr, tallest,
+                                        echo_is_tallest):
+        print(f'  ambient={a:>8.0f}  floor={f:6.1f}  peak={p:6.1f}  SNR={s:5.2f}  '
+              f'tallest bin={tb:3d} ({tv:6.0f})  echo is tallest: {ok}')
+
+    # Acceptance: the floor must climb, the SNR must fall, and by the highest ambient the
+    # echo must have lost its status as the tallest peak. All three are read off this run.
+    problems = []
+    if not all(b > a for a, b in zip(floors, floors[1:])):
+        problems.append(f'noise floor is not monotonically rising: {floors}')
+    if not all(b < a for a, b in zip(snr, snr[1:])):
+        problems.append(f'SNR is not monotonically falling: '
+                        f'{[round(s, 2) for s in snr]}')
+    if echo_is_tallest[-1]:
+        problems.append(f'at {AMBIENTS[-1]:.0f} kcps the wall echo is STILL the tallest '
+                        f'peak; the sweep does not reach the failure this figure claims')
+    if problems:
+        raise SystemExit('ACCEPTANCE FAILED:\n  - ' + '\n  - '.join(problems))
+    print(f'  acceptance OK: floor {floors[0]:.0f}->{floors[-1]:.0f}, '
+          f'SNR {snr[0]:.1f}->{snr[-1]:.1f}, echo overtaken at '
+          f'{AMBIENTS[-1]/1000:.0f}k kcps.')
 
 
 if __name__ == '__main__':
