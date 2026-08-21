@@ -61,7 +61,7 @@ def main():
         tallest.append((int(np.argmax(h2)), float(h2.max())))
     echo_is_tallest = [abs(b - echo_bin) <= 3 for b, _ in tallest]
 
-    fig, ax = plt.subplots(figsize=(8.2, 5.8))
+    fig, ax = plt.subplots(figsize=(8.2, 6.4))
     for h, f, a, c, ls in zip(hists, floors, AMBIENTS, COLORS, LSTYLES):
         ax.step(bins, h, where='mid', color=c, ls=ls, lw=2.8,
                 label=f'{a/1000:.0f}k kcps')
@@ -75,11 +75,16 @@ def main():
     # the wall echo, say so and point at it, otherwise the clipped y-axis hides the proof.
     if not echo_is_tallest[-1]:
         b_top, v_top = tallest[-1]
-        ax.annotate(f'at {AMBIENTS[-1]/1000:.0f}k the tallest bin is no longer the wall\n'
-                    f'echo: bin {b_top} reaches {v_top:.0f} counts (clipped here)',
-                    xy=(b_top + 2, 665), xytext=(45, 605), ha='center',
-                    fontsize=17, color=COLORS[3],
-                    arrowprops=dict(arrowstyle='->', color=COLORS[3], lw=2.4))
+        # placed ABOVE the axes (axes-fraction y > 1) with the arrow reaching down to the
+        # clipped spike: inside the plot this text has nowhere to sit without landing on a
+        # trace, and at the top of the frame it collides with the axis itself
+        ax.annotate(f'at {AMBIENTS[-1]/1000:.0f}k the tallest bin is no longer the wall '
+                    f'echo:\nbin {b_top} reaches {v_top:.0f} counts (clipped here)',
+                    xy=(b_top + 1, 672), xycoords='data',
+                    xytext=(0.46, 1.06), textcoords='axes fraction',
+                    ha='center', va='bottom', fontsize=17, color=COLORS[3],
+                    arrowprops=dict(arrowstyle='->', color=COLORS[3], lw=2.4,
+                                    connectionstyle='arc3,rad=0.15'))
     ax.annotate('wall echo', xy=(echo_bin, peaks[3]), xytext=(63, 560), ha='center',
                 fontsize=18, color='0.15',
                 arrowprops=dict(arrowstyle='->', color='0.35', lw=2.2))
@@ -98,7 +103,10 @@ def main():
              f'the operating point is {OPERATING/1000:.1f}k (SNR {snr[1]:.1f}).',
              ha='center', va='top', fontsize=17)
 
-    fig.tight_layout()
+    # no tight_layout: it would pull the axes back up over the annotation band. Explicit
+    # margins keep a strip free above the plot for it (and savefig bbox_inches='tight'
+    # still trims whatever is left over).
+    fig.subplots_adjust(top=0.84, bottom=0.16, left=0.14, right=0.97)
     out_png = os.path.normpath(os.path.join(
         os.path.dirname(__file__), '..', 'figures', 'fig5-12_ambient_degradation.png'))
     fig.savefig(out_png, bbox_inches='tight')

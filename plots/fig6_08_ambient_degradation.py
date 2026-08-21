@@ -51,35 +51,41 @@ def main():
                 lw=3.4 if a == "ours" else 2.6, color=ALGO_COLORS[a],
                 label=ALGO_LABELS[a], zorder=4 if a == "ours" else 3)
 
-    # the operating point the whole system was calibrated at
+    # the operating point the whole system was calibrated at. Label sits in the empty
+    # top band to the right of the line -- every curve is below 8 m until 10 k kcps.
     op = SYSTEM_CONFIG["ambient_kcps"]
     ax.axvline(op, color="0.35", ls="--", lw=2.4)
-    ax.text(op * 1.06, 24.5, f"operating point\n{op:.0f} kcps", fontsize=18, color="0.3")
+    ax.text(op * 1.08, 23.0, f"operating point\n{op:.0f} kcps", fontsize=18, color="0.3",
+            va="top")
 
+    # Both call-outs live in the empty upper-left band, one line each and stacked well
+    # apart: the earlier version put them side by side in mid-plot and they overlapped.
     # 1. the collapse
     i10 = amb.index(10000.0)
-    ax.annotate(f"OURS collapses to {series['ours'][i10]:.3f} m\n= B1 to 3 decimals\n"
-                "(cond_B never fires)",
-                xy=(10000, series["ours"][i10]), xytext=(1500, 12.0),
-                fontsize=19, color=ALGO_COLORS["ours"],
-                arrowprops=dict(arrowstyle="->", color=ALGO_COLORS["ours"], lw=2.8))
+    ax.annotate(f"at 10 k OURS collapses to B1 ({series['ours'][i10]:.2f} m)",
+                xy=(10000, series["ours"][i10]), xytext=(125, 16.5),
+                ha="left", va="center", fontsize=19, color=ALGO_COLORS["ours"],
+                # thin and curved on purpose: a thick straight vermillion leader reads
+                # as another OURS segment on a line chart
+                arrowprops=dict(arrowstyle="->", color=ALGO_COLORS["ours"], lw=1.8,
+                                connectionstyle="arc3,rad=-0.16"))
 
     # 2. the non-monotonicity
     i3 = amb.index(3000.0)
     for a in ("ours", "b4"):
         ax.plot([3000], [series[a][i3]], marker="*", ms=26,
                 color=ALGO_COLORS[a], mec="black", mew=1.4, zorder=6)
-    ax.annotate("both OURS and B4 are BEST at 3 000 kcps\n"
-                "(non-monotonic: near where each was tuned)",
-                xy=(3000, series["b4"][i3]), xytext=(115, 13.5), fontsize=18, color="0.2",
-                arrowprops=dict(arrowstyle="->", color="0.2", lw=2.4))
+    ax.annotate("OURS and B4 best at 3 k, not at 100",
+                xy=(3000, series["ours"][i3]), xytext=(125, 11.0),
+                ha="left", va="center", fontsize=19, color="0.2",
+                arrowprops=dict(arrowstyle="->", color="0.35", lw=1.8,
+                                connectionstyle="arc3,rad=0.16"))
 
     ax.set_xscale("log")
     ax.set_xlabel("Ambient light (kcps)")
     ax.set_ylabel("Depth RMSE (m)")
-    ax.set_title("Ambient degradation: an absolute threshold has a working window",
-                 fontsize=22, pad=12)
-    ax.legend(loc="upper left", fontsize=18, framealpha=0.95, ncol=2)
+    ax.set_title("Ambient degradation: OURS has a working window", fontsize=22, pad=12)
+    ax.legend(loc="upper left", fontsize=18, framealpha=0.95, ncol=3)
     ax.set_ylim(0, 28)
 
     save(fig, "fig6-08_ambient_degradation")
