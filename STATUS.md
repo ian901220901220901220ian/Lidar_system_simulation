@@ -4,7 +4,37 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-08-12** — **🟢 全部實驗完成,主線轉入論文寫作(Ch5/Ch6/Ch7)**。
+> 最後更新:**2026-08-28** — **🟢 校正成效已量化(教授要求),Ch5 補寫段落與 Ch6 除眩光成果圖完成**。
+> **(Z1) ⭐ 校正成效量化 = `IoU(孿生宣稱像素, 實機宣稱像素)`**(`tools/twin_fidelity_miou.py`、
+> `tools/twin_vs_real_hr_panel.py`;數字寫入 `CALIBRATION_LOG.md` **附錄 B**,`results/` 是 gitignored)。
+> **關鍵觀念修正:參考基準必須是實機,不是幾何真值** —— 實機受眩光影響本就對不齊真值,忠實的孿生
+> 必須「同樣地」偏離;校正前 v1 對真值的 mIoU 反而**高於**實機(黑 0.932 vs 0.833),那是**低估眩光**
+> 而非比較準。且 halo 區內真值全是背景,「對真值的 mIoU」在那裡根本無定義。
+> **評估範圍另限縮到 bloom band**(footprint 外擴 12px 橫 / 8px 縱再扣掉 footprint,531 px,**純幾何、
+> 不碰任一方輸出**),因為全幀口徑會被未受影響的背景稀釋。
+> **結果(band 內 IoU,v1→v2)**:黑 **0.000→0.700**、白 0.396→0.698、**HR(留出)0.540→0.702**;
+> 平均 **0.312→0.700(2.2×)**。band mIoU 0.484→0.697;全幀 mIoU 0.721→0.834(被稀釋的版本)。
+> 深度 MAE 1.23/1.46/2.06 → **0.67/0.73/1.05** bins。**黑色 v1=0.000 是「材質 gate 被推翻」最乾淨的證據**
+> (舊模型對黑色目標一個 halo 像素都沒有,0/59 → 60/59)。
+> **(Z2) 附錄 B 更正前文一條**:§5「模擬 CoM 比實機早 1 bin」**在背景牆上已不成立**(實機 12 / v1 11 /
+> **v2 12**),步驟 9 調白屏 ρ 後解決,只是沒回頭更新。目標本體上另有**反向**的 1 bin 差(實機讀 9、
+> 孿生讀 8),是新殘差,列 §5.9 效度威脅。
+> **(Z3) Ch5 補寫段落已備妥** `docs/ch5_imaging_consistency_paragraph.md`(~330 字,含圖 5.15/5.16 圖說)
+> + 餵 Claude chat 的 prompt `docs/prompt_ch5_calibration_validation.md`。**依使用者決定,該段不列殘差**
+> (論文已長;殘差留在附錄 B / §5.9)。
+> **(Z4) Ch6 新增 fig6-14 除眩光成果圖**(`plots/fig6_14_glare_removal.py`):四場景 × GT/B1/OURS/移除圖。
+> ⚠️ **量成果時必須把 pile-up walk 和眩光鬼影分開**:物體本體上的 ~0.6–0.7 m 讀近誤差 B1 與 OURS
+> **是同一批像素**(S2 各 992 px),混在一起會把成果從「移除 75–92% 眩光鬼影」稀釋成「56%」。
+> 另:`background_recall` **不帶 `baseline_depth` 會退化成寬鬆定義**(B1 算出 0.17 而非 benchmark 的 0.000),
+> 引用時務必與 `benchmark.csv` 同一條定義。
+> **(Z0) 補記 08-12~08-21 的四個 commit(先前未寫進 STATUS)**:
+> ① **OURS 消融實驗完成**(`tools/ablation_ours.py` → `results/ablation_ours.csv`):兩層 Stage 3 有效
+> (眩光場景 mean rmse 2.36 vs 單層 3.41、recall 0.883 vs 0.780)、distance-adaptive I_sat 有效
+> (固定 N>>2 掉到 3.37);但 **cond_A / cond_B / cond_C 移除後逐位元不變**(no_condA 甚至略好 2.25)、
+> `peak_2` 順序約束只在 S3 發作 → **五個設計元素有三個沒被 S1–S6 考驗到**,寫 Ch6 §6.8 時要照實說。
+> ② **Ch6 13 張圖全部產出**(`figures/ch6_pic/` + `plots/fig6_*.py` + `make_ch6_figures.py`)。
+> ③ **Ch5 §5.7 三張圖改成自我驗證版**,fig5-11 舊主張不成立已改。④ 環境光退化圖標註重疊修掉。
+> 之前更新:**2026-08-12** — **🟢 全部實驗完成,主線轉入論文寫作(Ch5/Ch6/Ch7)**。
 > **(V) S4 完整環境光曲線補跑**(見 §1),揭露 **OURS/B4 對環境光非單調、都在自己被調校的點附近最好**。
 > **(W) `docs/CALIBRATION_LOG.md` 補「附錄 A」**(正文停在 08-06,08-09~11 的變更全沒進去)。
 > 附錄 A 釐清六點:① **2.889 m(物理)vs 3.0 m(量化 8 bins)並不衝突** ② **HR roughness 0.30 有移植、

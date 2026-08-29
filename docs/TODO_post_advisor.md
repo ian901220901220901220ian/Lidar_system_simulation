@@ -6,7 +6,7 @@
 
 ---
 
-## 🔜 下一步主線（更新 2026-08-11）
+## 🔜 下一步主線（更新 2026-08-28）
 
 > **本節是唯一的優先序清單。**
 > ✅ **benchmark 重建鏈已全部完成**(2026-08-11):forward model 校正定案、四演算法同規則重調、
@@ -15,7 +15,14 @@
 > [[benchmark-2026-08-final]]。**主線現在轉到論文寫作。**
 
 ### 🔴 P0 — 收尾（很短，先做完）
-1. **打 tag `digital-twin-v2`**。(✅ `CALIBRATION_LOG.md` 已補附錄 A;**正文與附錄衝突處以附錄 A 為準**)
+1. ✅ **tag `digital-twin-v2` 已打**。(✅ `CALIBRATION_LOG.md` 已補附錄 A **與附錄 B**;
+   **正文與附錄衝突處以附錄為準**)
+1b. 🔜 **把兩張保真度圖升格成 Ch5 正式圖 5-15 / 5-16**:目前是 `results/debug/real_calibration/`
+   下的除錯字級,且 `results/` 是 **gitignored**(圖與 CSV 都不進版控,只能由 tools 重生)。
+   要進論文需套 `plots/ch5_style.py` 出大字版、移到 `figures/`、登記 `FIGURES.md`。
+   生成器:`tools/twin_fidelity_miou.py`、`tools/twin_vs_real_hr_panel.py`。
+1c. 🔜 **`FIGURES.md` 補登記 Ch6 的 13 張圖 + 新的 fig6-14**(除眩光成果圖),
+   並把 fig5-10 的 🟡 改成 🟢。目前追蹤表完全沒有 Ch6 的條目。
 2. ✅ **S4 完整環境光退化曲線已跑**(2026-08-11)。**揭露一個必須誠實處理的結果**:
    OURS 在 10000 kcps 乾淨崩潰(rmse 7.150 = B1),且 **OURS 與 B4 對環境光非單調、
    都在 3000 最佳 = 各自被調校的點附近**。成因結構性:`echo_valid_thr ∝ ambient`。
@@ -35,9 +42,16 @@
 4. **寫 Ch5 內文**(`docs/CH5_digital_twin_outline.md`,14 圖已完成)。§5.7 加校正一節 + 效度威脅
    (P2 的 #8/#9/#10)。**B4 已重訓,原本「沿用校正前權重」的威脅條目要改寫成正面證據**:
    用校正前孿生訓練的模型在校正後世界從最佳掉到最差(2.919 vs 0.196)→ 孿生保真度確實影響結論。
-5. **加消融實驗**(Ch6 §6.8,目前完全沒有,`two_layer=False` 已可重現舊版):
-   ① 兩層 vs 單層 Stage 3 ② cond_A/B/C 逐一移除 ③ distance-adaptive I_sat vs 固定門檻。
-   **口試一定會問,成本極低。**
+5. 🟡 **消融實驗:數據 ✅ 已跑完,但還沒寫進 Ch6 §6.8**(`tools/ablation_ours.py`
+   → `results/ablation_ours.csv`;⚠️ `CH6_results_outline.md` §6.8 仍寫「目前沒有」,要改)。
+   結果:兩層 Stage 3 有效(眩光場景 mean rmse 2.36 vs 單層 3.41、recall 0.883 vs 0.780)、
+   distance-adaptive I_sat 有效(固定 N>>2 掉到 3.37);但 **cond_A/B/C 移除後逐位元不變**
+   (no_condA 甚至略好),`peak_2` 順序約束只在 S3 發作 → **五個設計元素有三個沒被 S1–S6 考驗到**。
+   **這件事要照實寫**,並補一張消融圖(fig6-15)。
+5b. 🔜 **Ch5 §5.7 插入「成像層級的一致性驗證」段落**:內文已備妥
+   `docs/ch5_imaging_consistency_paragraph.md`(~330 字 + 圖 5.15/5.16 圖說),
+   餵 Claude chat 用的 prompt 在 `docs/prompt_ch5_calibration_validation.md`。
+   ⚠️ 使用者論文的圖說編號寫「圖 4.x」、內文寫「圖 5.x」,插入前要先統一。
 6. **報告敘事全面重寫**:`docs/PAPER_KNOWLEDGE_BASE.md`、`REPORT.md` §3、所有 PPTX 產生器
    都要依新數字重來(舊數字全部失效)。
 
