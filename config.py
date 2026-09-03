@@ -74,10 +74,10 @@ SYSTEM_CONFIG = {
     'fill_factor': 0.3,          # fill factor FF, active photosensitive area fraction
     # Spatial blooming: a single fixed lens PSF, CALIBRATED against the 2026-08 bench
     # capture (docs/CALIBRATION_LOG.md, plots/fig5_10_sim_vs_real.py). Sigmas are angular
-    # quantities; these are the bench-fitted values (5.0 / 1.0 px at the rig's 1.906
+    # quantities; these are the bench-fitted values (5.0 / 1.0 px at the bench's 1.906
     # mrad pixel) re-expressed at this config's 1.367 mrad pixel, i.e. x1.394.
     'psf_sigma_x_px': 6.97,      # horizontal PSF sigma (px) = 9.53 mrad. Fitted on the black + white targets; the retro target was held out and came back within its measured band
-    'psf_sigma_y_px': 1.39,      # vertical PSF sigma (px) = 1.91 mrad. Fitted on black + white; the rig is strongly anisotropic (32 channels share the row optics, rows are separate scan positions), so sigma_y << sigma_x. Was 0.0, which the capture falsified
+    'psf_sigma_y_px': 1.39,      # vertical PSF sigma (px) = 1.91 mrad. Fitted on black + white; the bench is strongly anisotropic (32 channels share the row optics, rows are separate scan positions), so sigma_y << sigma_x. Was 0.0, which the capture falsified
     'bloom_threshold_photons': 0.0,  # 0 = ONE fixed PSF convolved over the whole frame, no gate and no intensity tiers. The bench capture killed both predecessors: a material gate is a cliff at rho=0.7 but matte black blooms too, and 3 intensity tiers cap the halo ratio at 3x while the measured white/black ratio is 4.2x. With a fixed PSF the halo widens with brightness on its own (more of the wing clears the background echo), which reproduced the held-out retro target
 
     'glare_contamination_frac': 0.20,  # GT: a pixel counts as glare-affected once light the PSF brought in from another range reaches this fraction of its own echo (spad_model.bloom_contamination). Replaces the old "dilate the HR-material mask by 3*psf_sigma", which assumed only HR surfaces bloom and, at the calibrated sigma, grew to a flat +-21 px no matter how bright anything was. Being a ratio, the extent now scales with source brightness on its own. Chosen by rule, not taste: B1 (suppression off) is the worst case for glare, so the mask must cover 100% of the pixels B1 gets wrong; subject to that, tighter is better. 0.20 holds 100% coverage on S2/S3/S5/S6 with margin (coverage only starts slipping at 0.50) while cutting the old mask's clean-pixel share by ~40%. See tools/show_glare_mask.py

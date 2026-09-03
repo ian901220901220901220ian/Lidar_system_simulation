@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-import tools.real_rig as rr
+import tools.real_bench as rr
 from algorithms.b1_strongest import B1StrongestEcho
 from simulator.histogram import Simulator
 from tools.bloom_metrics import bloom_extents
@@ -34,7 +34,7 @@ def _halos(cfg, opt) -> dict:
     _, fp = scene_geometry()
     out = {}
     for m in MATS:
-        res = Simulator(cfg, opt).run(rr.rig_scene(m, cfg), rng=np.random.RandomState(42))
+        res = Simulator(cfg, opt).run(rr.bench_scene(m, cfg), rng=np.random.RandomState(42))
         b = np.clip(np.round(B1StrongestEcho().process_frame(res.histogram).depth_map
                              / rr.BIN_M), 0, 25).astype(int)
         out[m] = bloom_extents(b, np.ones_like(b, bool), fp, rr.OBJ_BIN, rr.BG_BIN)["halo_x_px"]
@@ -44,7 +44,7 @@ def _halos(cfg, opt) -> dict:
 def main() -> None:
     with rr.pre_calibration() as (cfg_v1, opt_v1):
         before, before_halo = rr.target_counts(cfg_v1, opt_v1), _halos(cfg_v1, opt_v1)
-    cfg, opt = rr.rig_config(), rr.rig_optics()
+    cfg, opt = rr.bench_config(), rr.bench_optics()
     after, after_halo = rr.target_counts(cfg, opt), _halos(cfg, opt)
     norm = lambda d: [d[m] / d["black"] for m in MATS]
 

@@ -33,7 +33,7 @@ from matplotlib.patches import Patch, Rectangle
 
 from tools.bloom_metrics import object_mask
 from tools.load_real_depth_image import load_depth_image
-from tools.real_rig import BG_BIN, BG_DIST_M, BIN_M, OBJ_BIN, pre_calibration, render_depth_bins
+from tools.real_bench import BG_BIN, BG_DIST_M, BIN_M, OBJ_BIN, pre_calibration, render_depth_bins
 from tools.show_real_bloom import scene_geometry
 from tools.twin_fidelity_miou import bloom_band, gt_object_mask, iou
 

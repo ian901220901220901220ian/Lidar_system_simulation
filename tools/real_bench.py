@@ -58,13 +58,13 @@ MATERIALS = {
 WALL = dict(rho_specular=0.0, rho_diffuse=0.35, roughness=0.50)
 
 # Bench photometry. The capture gave count RATIOS only -- no absolute counts, no
-# N_pulses, no ambient measurement -- so gain and ambient are rig nuisance parameters
+# N_pulses, no ambient measurement -- so gain and ambient are bench nuisance parameters
 # set to keep the detector near-linear (the measured 12x ratio implies the bench is),
 # and deliberately NOT carried to SYSTEM_CONFIG (anchored to the 28 m wall instead).
-RIG_OPTICS_CONSTANT = 0.0006   # absorbs the bench's unknown laser power x N_pulses
-RIG_AMBIENT_KCPS = 10.0        # indoor bulb through a narrow 940 nm filter; assumed, not fitted
+BENCH_OPTICS_CONSTANT = 0.0006   # absorbs the bench's unknown laser power x N_pulses
+BENCH_AMBIENT_KCPS = 10.0        # indoor bulb through a narrow 940 nm filter; assumed, not fitted
 
-# Calibrated PSF, in rig pixels (1.906 mrad each). Fitted on black + white.
+# Calibrated PSF, in bench pixels (1.906 mrad each). Fitted on black + white.
 PSF_SIGMA_X_PX = 5.0
 PSF_SIGMA_Y_PX = 1.0
 
@@ -83,7 +83,7 @@ V1 = {
 }
 
 
-def rig_config(**overrides) -> dict:
+def bench_config(**overrides) -> dict:
     """SYSTEM_CONFIG with the bench's resolution / FOV / range substituted in."""
     cfg = dict(SYSTEM_CONFIG)
     T = 32                                    # 12.0 m unambiguous range, covers the screen
@@ -92,7 +92,7 @@ def rig_config(**overrides) -> dict:
         "fov_x_deg": FOV_DEG, "fov_y_deg": FOV_DEG,
         "max_range_m": T * BIN_M,
         "background_z_m": BG_DIST_M,
-        "ambient_kcps": RIG_AMBIENT_KCPS,
+        "ambient_kcps": BENCH_AMBIENT_KCPS,
         "bloom_threshold_photons": 0.0,     # single fixed PSF, no gate (see CALIBRATION_LOG)
         "psf_sigma_x_px": PSF_SIGMA_X_PX,
         "psf_sigma_y_px": PSF_SIGMA_Y_PX,
@@ -108,14 +108,14 @@ def pre_calibration():
     keep_m, keep_w = MATERIALS, WALL
     MATERIALS, WALL = V1["materials"], V1["wall"]
     try:
-        yield rig_config(**V1["config"]), rig_optics(**V1["optics"])
+        yield bench_config(**V1["config"]), bench_optics(**V1["optics"])
     finally:
         MATERIALS, WALL = keep_m, keep_w
 
 
-def rig_optics(**overrides) -> dict:
+def bench_optics(**overrides) -> dict:
     cfg = dict(OPTICS_CONFIG)
-    cfg["optics_constant"] = RIG_OPTICS_CONSTANT
+    cfg["optics_constant"] = BENCH_OPTICS_CONSTANT
     cfg.update(overrides)
     return cfg
 
@@ -125,23 +125,23 @@ def target_counts(config=None, optics=None, seed: int = 42) -> dict:
     from algorithms.base import sliding_window_sum
     from simulator.histogram import Simulator
 
-    cfg = config or rig_config()
+    cfg = config or bench_config()
     interior = (slice(2, 17), slice(9, 16))    # inside the target, clear of the halo edges
     out = {}
     for m in MATERIALS:
-        res = Simulator(cfg, optics or rig_optics()).run(
-            rig_scene(m, cfg), rng=np.random.RandomState(seed))
+        res = Simulator(cfg, optics or bench_optics()).run(
+            bench_scene(m, cfg), rng=np.random.RandomState(seed))
         s = sliding_window_sum(res.histogram.astype(float), 5)
         out[m] = float(s[interior].max(axis=-1).mean())
     return out
 
 
-def rig_scene(material: str, config=None) -> Scene:
+def bench_scene(material: str, config=None) -> Scene:
     """The bench scene: screen at 4.547 m + the target at 3.0 m in one material."""
     if material not in MATERIALS:
         raise KeyError(f"unknown material {material!r}; have {sorted(MATERIALS)}")
-    cfg = config or rig_config()
-    sc = Scene(name=f"rig_{material}",
+    cfg = config or bench_config()
+    sc = Scene(name=f"bench_{material}",
                background=Background(z_m=cfg["background_z_m"], **WALL))
 
     # Grid cell -> metres at the target range (row 0 is the top of the frame, +Y is up).
@@ -164,9 +164,9 @@ def render_depth_bins(material: str, config=None, optics=None, seed: int = 42):
     from algorithms.b1_strongest import B1StrongestEcho
     from simulator.histogram import Simulator
 
-    cfg = config or rig_config()
-    sim = Simulator(cfg, optics or rig_optics())
-    res = sim.run(rig_scene(material, cfg), rng=np.random.RandomState(seed))
+    cfg = config or bench_config()
+    sim = Simulator(cfg, optics or bench_optics())
+    res = sim.run(bench_scene(material, cfg), rng=np.random.RandomState(seed))
     depth_m = B1StrongestEcho().process_frame(res.histogram).depth_map
     bins = np.clip(np.round(depth_m / BIN_M), 0, 25).astype(int)
     return bins, np.ones_like(bins, dtype=bool), res
@@ -179,4 +179,4 @@ if __name__ == "__main__":
     print(f"screen    {BG_DIST_M:.3f} m -> bin {BG_DIST_M/BIN_M:.2f}")
     for m in MATERIALS:
         print(f"\n--- {m}")
-        print(rig_scene(m).summary())
+        print(bench_scene(m).summary())

@@ -47,7 +47,7 @@ import numpy as np
 
 from tools.bloom_metrics import object_mask
 from tools.load_real_depth_image import load_depth_image
-from tools.real_rig import BG_BIN, OBJ_BIN, pre_calibration, render_depth_bins
+from tools.real_bench import BG_BIN, OBJ_BIN, pre_calibration, render_depth_bins
 from tools.show_real_bloom import MATERIALS, scene_geometry
 
 LABELS = {"black": "matte black", "white": "white", "HR": "retroreflective"}

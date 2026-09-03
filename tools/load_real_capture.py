@@ -10,7 +10,7 @@ be eyeballed the moment it is saved.
 `dist_code` is the raw TDC bin code (lossless). Physical depth is
     depth_m = dist_code * bin_m - offset
 where `bin_m` (0.15 m for the 1 ns TDC) is read from the CSV metadata and
-`offset` is a per-rig constant. Because the validation target sits at a known
+`offset` is a per-bench constant. Because the validation target sits at a known
 distance (e.g. 2.889 m), the offset is best solved from the object pixels
 themselves (`calibrate_offset`), which is more accurate than any hard-coded value.
 

@@ -227,7 +227,7 @@ def slide_forward_model(prs):
         prs,
         "Digital Twin: the Forward Model",
         [
-            "Rig has no ground truth -> build a golden model",
+            "Ground truth is unmeasurable -> build a golden model",
             "SPAD stage: trigger probability, not photon counts",
             "Pile-up and blooming emerge, nothing injected",
         ],
@@ -248,9 +248,9 @@ def slide_forward_model(prs):
 def slide_calibration(prs):
     return column_slide(
         prs,
-        "Calibrated Against the Rig",
+        "Calibrated Against the Bench",
         [
-            "Three materials, one parameter set",
+            "Bench: 3 materials, one parameter set",
             "Falsified: glare is not gated by material",
             "One fixed lens PSF explains all three",
             "Halo px 1.5/6.5/9.0 vs real 1.5/6.5/8.0",

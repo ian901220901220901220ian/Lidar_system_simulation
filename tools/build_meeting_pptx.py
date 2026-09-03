@@ -322,12 +322,12 @@ def build_meeting():
         "builds histograms and streams depth to the PC.")
 
     # ===== 7. System bottleneck =====
-    notes(R.render_text(prs, "Why not just measure on the rig?", [
+    notes(R.render_text(prs, "Why not just measure on the bench?", [
         (0, "After a **laser swap**, emitted power dropped sharply -> far fewer echo photons."),
         (0, "Histogram **SNR collapses**; most ranges no longer image cleanly."),
         (0, "Only a **narrow near range (~2.889 m)** yields a trustworthy histogram today."),
-        (0, "And the rig gives **no ground truth** and **no controlled sweeps** of distance / reflectivity / ambient."),
-    ]), "This is the honest motivation for simulation: the current rig cannot support a full, "
+        (0, "And the bench gives **no ground truth** and **no controlled sweeps** of distance / reflectivity / ambient."),
+    ]), "This is the honest motivation for simulation: the current bench cannot support a full, "
         "controlled, GT-backed evaluation. Real-hardware validation across the full range is the next hardware phase.")
 
     # ===== 8. Why digital twin =====
@@ -499,7 +499,7 @@ def build_meeting():
     ]), "Close on the contribution: the novelty is hardware-level, in-histogram background recall — "
         "no prior work does glare correction inside the histogram in real time. If asked about "
         "credibility vs hardware: reproduce-not-prove, physics matches literature (walk 1–3 cm, "
-        "blooming vs commercial), 2.889 m anchor, full-range rig validation is the next phase.")
+        "blooming vs commercial), 2.889 m anchor, full-range bench validation is the next phase.")
 
     prs.save(OUT)
     print("WROTE", OUT, "·", len(prs.slides._sldIdLst), "slides")

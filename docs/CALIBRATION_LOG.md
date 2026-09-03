@@ -80,11 +80,11 @@ IFOV = 10.86 cm / 3.0 m / 19 px = 1.9059 mrad/px   →   FOV = 3.49° (32 px)
 
 ---
 
-## 步驟 3 — `psf_sigma_x_px`:1.5 → 3.5(rig 像素)
+## 步驟 3 — `psf_sigma_x_px`:1.5 → 3.5(bench 像素)
 
 在完整前向模型上掃描,以**白色**目標擬合(量測乾淨、未被裁切)。
 
-| σx (rig px) | 黑 | 白 | HR |
+| σx (bench px) | 黑 | 白 | HR |
 |---|---|---|---|
 | 1.5 | −0.46 | 2.54 | 4.54 |
 | 3.0 | −0.46 | 5.54 | 7.54 |
@@ -99,9 +99,9 @@ IFOV = 10.86 cm / 3.0 m / 19 px = 1.9059 mrad/px   →   FOV = 3.49° (32 px)
 
 ---
 
-## 步驟 4 — `psf_sigma_y_px`:0.0 → 0.5(rig 像素)
+## 步驟 4 — `psf_sigma_y_px`:0.0 → 0.5(bench 像素)
 
-| σy (rig px) | 黑 | 白 | HR |
+| σy (bench px) | 黑 | 白 | HR |
 |---|---|---|---|
 | 0.0 | 0 | 0 | 0 |
 | **0.5** | **0** ✓ | **1** ✓ | 1 |
@@ -123,7 +123,7 @@ IFOV = 10.86 cm / 3.0 m / 19 px = 1.9059 mrad/px   →   FOV = 3.49° (32 px)
 ## 步驟 5 — 邊界條件:zero-padding → edge replication
 
 大 σ 下 `mode='constant', cval=0` 會從 FOV 外拉進「黑暗」,在四周製造約 3σ 寬的假性變暗帶。
-改 `mode='nearest'`(場景不會在 FOV 邊界停止)。對 rig 擬合結果無影響(目標在畫面中央)。
+改 `mode='nearest'`(場景不會在 FOV 邊界停止)。對 bench 擬合結果無影響(目標在畫面中央)。
 
 ---
 
@@ -132,7 +132,7 @@ IFOV = 10.86 cm / 3.0 m / 19 px = 1.9059 mrad/px   →   FOV = 3.49° (32 px)
 σ 是**角度量**,兩個網格的像素角尺寸不同,必須換算:
 
 ```
-rig  IFOV = 1.9059 mrad/px      main IFOV = 1.3670 mrad/px      scale = 1.3942
+bench  IFOV = 1.9059 mrad/px      main IFOV = 1.3670 mrad/px      scale = 1.3942
 psf_sigma_x_px : 3.5 → 6.670 mrad → 4.88 px
 psf_sigma_y_px : 0.5 → 0.953 mrad → 0.70 px
 ```
@@ -192,13 +192,13 @@ halo 寬了 3.3 倍之後它們必然失準 —— 例如 `delta_T_bins=2` 的�
 
 **擬合(2 參數對 2 個獨立比值)**:
 - `rho_diffuse(black)` 0.05 → **0.15**(總 ρ ≈ 0.17)。所謂「消光黑」其實是**深灰**。
-- rig `optics_constant` 0.047 → **0.0015**(吸收實機未知的雷射功率 × N_pulses)。
-- rig `ambient_kcps` → 200(室內燈泡穿窄帶濾片;**假設值,非擬合**)。
+- bench `optics_constant` 0.047 → **0.0015**(吸收實機未知的雷射功率 × N_pulses)。
+- bench `ambient_kcps` → 200(室內燈泡穿窄帶濾片;**假設值,非擬合**)。
 
 → 模型得到 **1 : 3.8 : 11.3**(目標 1:4:12)✓
 → **黑色目標現在會暈開了**(halo −0.46 → +0.54 px),因為它終於比白屏亮。這解掉了步驟 3 的殘差。
 
-**⚠️ 這些是 rig 專屬參數,不移植到主 config**(主 config 的 `optics_constant` 錨定在 28 m 牆 / Tontini walk)。
+**⚠️ 這些是 bench 專屬參數,不移植到主 config**(主 config 的 `optics_constant` 錨定在 28 m 牆 / Tontini walk)。
 真正可移植的是**材質反射率比**。`retro_scale` 在此增益下幾乎不影響結果(HR 已近飽和),故**未定**、維持原值。
 
 **⚠️ 只有比值、沒有絕對值**:使用者只給比例,故整體增益本質上不可定,是被當成 nuisance 參數擬合的。
@@ -228,8 +228,8 @@ halo 寬了 3.3 倍之後它們必然失準 —— 例如 `delta_T_bins=2` 的�
 | `rho_retro`(HR) | 8.0 | **7.18** | count 比 12 |
 | `roughness`(HR) | 0.05 | **0.30** | 物理:反光貼條表面是霧面膜,不是鏡面 |
 | `rho_diffuse`(白屏) | 0.60 | **0.35** | 黑色 halo(它決定 halo 要壓過的門檻) |
-| `psf_sigma_x_px`(rig) | 1.5 | **5.0** | 白色 halo |
-| `psf_sigma_y_px`(rig) | 0.0 | **1.0** | 黑+白 halo_y |
+| `psf_sigma_x_px`(bench) | 1.5 | **5.0** | 白色 halo |
+| `psf_sigma_y_px`(bench) | 0.0 | **1.0** | 黑+白 halo_y |
 
 > **HR roughness 是關鍵發現**:`roughness=0.05` 讓 Cook-Torrance 的鏡面尖峰在正對入射時暴衝 ——
 > 即使 `rho_retro` 歸零,HR 仍比黑色亮 **21×**。也就是說舊模型裡 HR 的亮度**根本不是來自 retro 通道**,
@@ -251,7 +251,7 @@ halo 寬了 3.3 倍之後它們必然失準 —— 例如 `delta_T_bins=2` 的�
 `results/debug/real_calibration/photometry_calibration.png`。
 
 **移植到主 config**:σ 依角度換算 ×1.394 → `psf_sigma_x_px = 6.97`、`psf_sigma_y_px = 1.39`。
-rig 的增益 / 環境光 / 材質 ρ **不移植**(rig 專屬)。
+bench 的增益 / 環境光 / 材質 ρ **不移植**(bench 專屬)。
 
 **殘留**:HR **垂直** halo 實測 7 px,模型仍只有 2 px(見步驟 4 的說明,機制不同,不臆造)。
 
@@ -315,9 +315,9 @@ rig 的增益 / 環境光 / 材質 ρ **不移植**(rig 專屬)。
 
 ## A.2 HR 材質:roughness 有移植,rho_retro 沒有
 
-本檔 §「rig 專屬參數不移植」的敘述**已被 2026-08-11 的決定部分推翻**,更新如下:
+本檔 §「bench 專屬參數不移植」的敘述**已被 2026-08-11 的決定部分推翻**,更新如下:
 
-| 參數 | rig 擬合值 | 主 config(`simulator/scenes.py`) | 移植? |
+| 參數 | bench 擬合值 | 主 config(`simulator/scenes.py`) | 移植? |
 |---|---|---|---|
 | `roughness`(HR) | 0.30 | **0.30** | ✅ **有移植** |
 | `rho_retro` | 7.18 | HR_SIGN **8.0** / HR_CONE 4.5 / RETRO 22.0 | ❌ 不移植 |
@@ -325,7 +325,7 @@ rig 的增益 / 環境光 / 材質 ρ **不移植**(rig 專屬)。
 | `rho_specular` | 0.04 | 0.04 | (本來就相同) |
 
 **為什麼 roughness 該移植而增益不該**:roughness 是**材質物理**(反光膜表面是霧面,不是鏡面),
-與 rig 或主 config 無關;`rho_retro` / `rho_diffuse` 是**該顆樣品的光度增益**,綁定 rig 的
+與 bench 或主 config 無關;`rho_retro` / `rho_diffuse` 是**該顆樣品的光度增益**,綁定 bench 的
 未知 N_pulses 與環境光,移植過來沒有意義。
 
 → **§5.4 / §5.5 / 圖 5-5 的通道佔比一律用主 config 的 HR_SIGN**
@@ -341,7 +341,7 @@ rig 的增益 / 環境光 / 材質 ρ **不移植**(rig 專屬)。
 | **0.30(新)** | 0.0354 | 0.8800 | 0.1070 | 1.0223 | **3.5 %** | **86.1 %** |
 
 **出處**:2026-08-09 於**主 config**(128×128、FOV 10°)以 `simulator.optics._cook_torrance_reflectance`
-解析計算,連同下節的前向模型對照一併記錄於 commit `188570c`。**不是** rig 擬合的產物。
+解析計算,連同下節的前向模型對照一併記錄於 commit `188570c`。**不是** bench 擬合的產物。
 
 ## A.4 ×0.689 / ×0.980 的出處(§5.7 收尾論點用)
 
@@ -384,7 +384,7 @@ rig 的增益 / 環境光 / 材質 ρ **不移植**(rig 專屬)。
 ## A.6 Excel FOV 爭議 — 不寫進 §5.7 正文
 
 Excel 記載 21.9°×18.3°,由黑色目標零垂直展延推導為 3.49°,差約 6 倍,**仍未釐清**。
-這屬 rig 的細節、且不影響主 config(FOV 10°)的任何結論
+這屬 bench 的細節、且不影響主 config(FOV 10°)的任何結論
 → **建議不寫進正文**,如需提及則放腳註或 §5.9 效度威脅一句帶過。
 
 ## A.7 本階段其他已完成事項(供 §5.7 / §5.9 參考)

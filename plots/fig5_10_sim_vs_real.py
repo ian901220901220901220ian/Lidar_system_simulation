@@ -28,7 +28,7 @@ from matplotlib.patches import Rectangle
 from plots.ch5_style import C, plt, set_ch5_style
 from tools.bloom_metrics import bloom_extents, object_mask
 from tools.load_real_depth_image import load_depth_image
-from tools.real_rig import render_depth_bins, rig_config
+from tools.real_bench import render_depth_bins, bench_config
 from tools.show_real_bloom import BG_BIN, MATERIALS, OBJ_BIN, scene_geometry
 
 LABELS = {"black": "matte black", "white": "white", "HR": "retroreflective"}
@@ -37,7 +37,7 @@ BIN_LO, BIN_HI = 5, 14
 
 def collect() -> dict:
     """Real capture plus the twin rendered before and after calibration."""
-    import tools.real_rig as rr
+    import tools.real_bench as rr
 
     _, fp = scene_geometry()
     out = {"footprint": fp, "rows": {}}
@@ -71,7 +71,7 @@ def collect() -> dict:
         load_depth_image(f"hardware_calibration/{m}_with_bk.png")))
     with rr.pre_calibration() as (cfg_v1, opt_v1):
         record("Twin, before", lambda m: render_depth_bins(m, cfg_v1, opt_v1)[:2])
-    record("Twin, after", lambda m: render_depth_bins(m, rig_config())[:2])
+    record("Twin, after", lambda m: render_depth_bins(m, bench_config())[:2])
     return out
 
 
@@ -196,7 +196,7 @@ EXPECTED_COUNT_RATIO = (1.0, 4.0, 12.0)
 
 def verify(data, tol=0.15):
     """Check the computed values against the recorded bench observations."""
-    from tools.real_rig import target_counts
+    from tools.real_bench import target_counts
 
     bad = []
     for (row, mat, key), want in EXPECTED.items():

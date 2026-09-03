@@ -12,6 +12,13 @@
 > fig4-8 有界列掃描=固定延遲)/ result 3 頁(fig6-14 除眩光、NSTC fig3 recall、fig6-10 三軸取捨)。
 > ⚠️ **投影片文字規格(使用者退回過一次)**:字級只能 **28pt(整頁寬條列)/ 24pt(側欄條列)**,
 > **電報式短句、不寫完整句子**;塞不下就**拆頁,不准縮字**。詳細說明一律放繁中 speaker notes。
+> **(AC) 術語統一:實機一律稱 `bench`,不再用 `rig`**(使用者 2026-09-04 決定,簡報與 repo 全面替換)。
+> `rig` 不是縮寫、是機械/系統工程的說法;IC 領域標準說法是 bench(bench test / bench measurement),
+> 且 fig5-10 圖標題本來就寫 `bench capture`,同頁出現兩種說法會讓讀者多繞一次。
+> 一併改名:`tools/real_rig.py` → **`tools/real_bench.py`**,`rig_config/rig_optics/rig_scene` →
+> `bench_*`,`RIG_OPTICS_CONSTANT/RIG_AMBIENT_KCPS` → `BENCH_*`,場景名 `rig_<material>` → `bench_<material>`。
+> 五個 importer(`plots/fig5_10_sim_vs_real.py`、`tools/show_photometry_calibration.py`、
+> `twin_fidelity_miou.py`、`twin_vs_real_hr_panel.py`、`simulator/scenes.py` 註解)已同步;**60 pytest 全過**。
 > **敘事鎖定數位電路設計職缺**:
 > golden reference model → 無除法/無排序/固定延遲的設計約束 → 131 cycles 固定管線 → 延遲/FLOPs 取捨。
 > 每頁附繁中 speaker notes。圖**全部沿用既有圖**,drawio 的 5 張臨時匯出到 `results/pptx_assets/`(不進版控)。
@@ -76,7 +83,7 @@
 > **(H) 四個演算法的參數在新模型上全部重調完畢,且用同一條預先宣告的規則(min mean depth_rmse)**:
 > **OURS `K_sig` 2.5→2.0**、**B3 `recover_bg_frac` 0.85→0.70**、**B2 `alpha` 維持 2.0**(掃 1.1–4.0 **全域不敏感**,coverage 1.000、mean rmse 5.232 vs 5.231 —— 校正後訊號遠高於 CFAR 門檻,限制 B2 的是 single-target 框架不是靈敏度;**可寫成論文論點:B2 不可能靠調 alpha 變強**)。B3 的其餘 3 顆旋鈕(front_tol / I_thr_ratio / msac_inlier)實測**完全平坦**,只有 I_thr≥0.20 會壞(切掉牆回波本身)。
 > **(I) ⭐ B3 的門檻窗口與 OURS 的是同一個物理**:OURS cond_B 窗口 (894, 1082) counts = 相對乾淨牆的 0.62–0.745;B3 Step-3 窗口 0.66–0.79。兩個處理層級完全不同的方法(in-histogram 絕對計數 vs 點雲幾何亮度閘)被同一道牆夾住 —— 因為兩者最終都在問「這裡還有沒有真背景回波」,而答案由 **PSF 把牆往內帶多遠**決定。**這是 Ch6 的頭牌結果**,把「我調了參數」升級成「我量出了系統的物理極限」,並一併回應 sim-tuning 質疑(窗口只有 1.1–1.2 倍寬,沒有調參空間)。
-> **(J) HR roughness 0.05–0.10 → 0.30**(`scenes.py` 的 HR_SIGN / HR_CONE / RETRO,比照 rig)。specular 佔比 34%→1.4–5.5%,retro 升到 86% = HR 終於真的靠 retro 通道亮。**下游幾乎無感:光學 ×0.689,但 SPAD peak count 只 ×0.980**(物體已深陷 pile-up 飽和,非線性吃掉差異),halo 20.0→19.0 px/side,GT 遮罩 1904 px 不變。**K_sig 2.0 與 B3 0.70 在新材質下重掃仍是最優** → 參數不是靠舊材質撐著。
+> **(J) HR roughness 0.05–0.10 → 0.30**(`scenes.py` 的 HR_SIGN / HR_CONE / RETRO,比照 bench)。specular 佔比 34%→1.4–5.5%,retro 升到 86% = HR 終於真的靠 retro 通道亮。**下游幾乎無感:光學 ×0.689,但 SPAD peak count 只 ×0.980**(物體已深陷 pile-up 飽和,非線性吃掉差異),halo 20.0→19.0 px/side,GT 遮罩 1904 px 不變。**K_sig 2.0 與 B3 0.70 在新材質下重掃仍是最優** → 參數不是靠舊材質撐著。
 > **(K) dataset 全部重生**(新 forward model):`data/` = **7703 張**(舊的存為 `data_v2_precalib/`)、`data_preview/` = **120 張(12 類 × 10)**(舊的存為 `data_preview_v2_precalib/`)。驗證:新 halo **11–15.5 px/side** vs 舊 **2–6** ✓。
 > **(L) 🔴 B4 確認為分布外,必須重訓**(不再是「沿用舊權重 + 註明」):同場景兩個模型各跑一次 → B4 在**舊模型上是三者最準**(S2 0.154 / S6 0.163,勝 OURS 與 B3 的 0.203/0.272),在**新模型上變最差**(2.919 / 2.917),**退化幅度 2.6× B3**。這不是能力差異是權重脫節 → 發表現在的數字等於把 baseline 調弱後宣稱勝出。
 > **(M) Colab 重訓包已備妥**:`tools/make_colab_package.py`(新,可重現、記錄 commit)→ `colab_v3/` + `colab_v3.zip`(0.04 MB)。**notebook 修了兩個會毀掉重訓的地方**:① `GLARE_W` 40→**0.0**(40 是被否決的加權版!)② 移除從 `b4_unet_v2.pt` 暖啟動(那是校正前權重)。③ 改成可只吃 `_b4cache` 不需上傳 11 GB 原始 dataset。**cache 已在本機建好**:`data/_b4cache/` train 554 MB / val 112 MB / test 112 MB。
@@ -84,7 +91,7 @@
 > **(N) Ch6 結果章大綱** `docs/CH6_results_outline.md`(案例→分布→極限三層;含預先宣告的調參規則、槓桿臂分解、每場景 recall 天花板、失效模式、效度威脅)。
 > 之前更新:**2026-08-07** — **🔴 實機校正 → forward model v3 + OURS 兩層版(benchmark 全面失效待重建)**。
 > **(A) 實機深度圖無損還原**:`hardware_calibration/` 三張 PNG(黑/白/HR 同 GT)→ `tools/load_real_depth_image.py`。是 MATLAB **jet(256)、clim [0,25] bins** 的 nearest-neighbour 渲染,每格精確還原成整數 bin(殘差 ≤4/255);軸為 `xlim=[1,32]`(涵蓋像素中心,外圈半格被裁)。還原背景=12 bins=4.500 m,對上實測白屏 4.547 m ✓。**角度尺度自行推導**(黑色目標垂直零展延 → 19 列=真實角高 → **IFOV 1.9059 mrad/px、FOV 3.49°**),預測寬度 8.92 欄 vs 手繪 GT 紅框 9.17 欄 ✓。⚠️ **Excel 記的 FOV 21.9°×18.3° 差約 6 倍,待使用者釐清**。
-> **(B) forward model 三處被實機推翻並重校**(完整記錄 `docs/CALIBRATION_LOG.md`,**取代 [[forward-model-v2]]**):① **blooming 材質 gate 移除**(消光黑也暈開 1.54 px,ρ=0.7 的懸崖做不出連續斜坡);② **強度分層 shells → 單一固定高斯 PSF**(分層倍率上限 3×,但實測白/黑 = 4.25×);③ **σx 1.5→6.97 px、σy 0→1.39 px**(rig 5.0/1.0 px × 角度換算 1.394)。**HR roughness 0.05→0.30 是關鍵發現**:舊值讓 Cook-Torrance 鏡面尖峰在正對入射暴衝,**即使 rho_retro 歸零 HR 仍比黑亮 21×** → HR 的亮度根本不是來自 retro 通道。聯合擬合(count 比 1:4:12 + 黑/白 halo,**HR 完全留出**)→ count 1:4.0:12.0 ✓、halo 1.54/6.54 ✓、**HR 預測 9.04 px 落在實測 6.0~≥9.1 區間** ✓。
+> **(B) forward model 三處被實機推翻並重校**(完整記錄 `docs/CALIBRATION_LOG.md`,**取代 [[forward-model-v2]]**):① **blooming 材質 gate 移除**(消光黑也暈開 1.54 px,ρ=0.7 的懸崖做不出連續斜坡);② **強度分層 shells → 單一固定高斯 PSF**(分層倍率上限 3×,但實測白/黑 = 4.25×);③ **σx 1.5→6.97 px、σy 0→1.39 px**(bench 5.0/1.0 px × 角度換算 1.394)。**HR roughness 0.05→0.30 是關鍵發現**:舊值讓 Cook-Torrance 鏡面尖峰在正對入射暴衝,**即使 rho_retro 歸零 HR 仍比黑亮 21×** → HR 的亮度根本不是來自 retro 通道。聯合擬合(count 比 1:4:12 + 黑/白 halo,**HR 完全留出**)→ count 1:4.0:12.0 ✓、halo 1.54/6.54 ✓、**HR 預測 9.04 px 落在實測 6.0~≥9.1 區間** ✓。
 > **(C) OURS 換成兩層 Stage 3**(照 Ch4 fig4-7):Layer 1 trigger = A∧B∧C 逐通道嚴格;Layer 2 從 trigger 沿列展開至 `|Δb1|>ΔT` 邊界,區域內**不重測 cond_A**、只看 cond_B。實作 = `link` 連通分量。**latency 0.91→1.31 μs**(91+40 cycles,對上 fig4-3)。`two_layer=False` 可重現舊版。
 > **(D) I_sat 重掃**(`tools/sweep_isat_shifts.py`):zone 邊界改 fig4-6 的 **4.125/11.625 m**(bin 11/31),`i_sat_shifts [3,4,5]→[3,4,4]`。**far zone 沒延續 1/R² 階梯**(它的約束是「不要對 28m 牆誤觸發」);**near zone 完全沒被 S1–S6 約束**(0 個像素 <4.1m),依物理外推。
 > **(E) GT `is_glare_affected` 重做**:HR 遮罩膨脹 3σ → **`spad_model.bloom_contamination`**(PSF 從別的距離帶進來的光 ÷ 自身回波),門檻 `glare_contamination_frac=0.20`。舊遮罩在 S3 **漏掉 8%**(非 HR 人體柱的 halo)。新遮罩四場景涵蓋 B1 錯誤 **100%**,誤含乾淨像素 26/51/17/30% → **16/29/12/20%**。
@@ -235,7 +242,7 @@ H/W 128, T 80, bin 2.5ns(0.375m/bin), max_range 30m, FOV 10°, bg 28m。
 OPTICS: optics_constant 0.01(**⚠️ 待 ×~π 重校**,1/π 修正後背景牆過暗), **specular_scale 1.0**。**retro channel**: retro_alpha0 0.3° / beta_max 40° / baseline 0(coaxial)。反光標誌 F0≈0.04 + rho_retro≈8(**待校到參考距離飽和**)。**retro_scale 0.11**(全域 retro de-rating:系統略非同軸,保留同軸近似 f_obs=1 而用常數吸收觀測角損失;把 face-on HR 的 retro 佔比從 ~93% 降到 ~60%。2026-06-15 使用者要求)。
 OURS(**兩層 Stage 3**): **K_sig 2.0**(2026-08-09 裝機,thr=1050), **i_sat_shifts [3,4,4]**, **zone 4.125/11.625**(fig4-6 的 bin 11/31), cm_size 5, delta_T 2(同時是 Layer 2 展開判準), noise_floor=ambient count(105)。latency **1.31 μs**。
 B2: **alpha 2.0**(2026-08-09 重掃 1.1–4.0 全域不敏感)。B3 udf: **recover_bg_frac 0.70**(2026-08-11 以情境等權複查後維持;逐列等權會選 0.78)。**MSAC 平面選取改為「有足夠支撐者取最遠」**(2026-08-11,背景=最遠表面), I_thr 0.05, inlier 0.05m, front_tol 1.0m, msac_iters 100, K=4。
-**材質**:HR_SIGN / HR_CONE / RETRO 的 **roughness 0.30**(2026-08-09,比照 rig;retro 佔比 86%)。
+**材質**:HR_SIGN / HR_CONE / RETRO 的 **roughness 0.30**(2026-08-09,比照 bench;retro 佔比 86%)。
 
 ---
 
