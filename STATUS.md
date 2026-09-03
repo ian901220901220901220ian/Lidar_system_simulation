@@ -7,9 +7,12 @@
 > 最後更新:**2026-09-04** — **🟢 論文正文已完成。主線轉入對外交付物(求職簡報 / 國科會計畫)。**
 > **(AA) 面試簡報 `master_thesis.pptx` 完成**(生成器 `tools/build_thesis_pptx.py`,輸出到
 > `~/Desktop/academic/研究所申請/實習相關資料/`,**沿用 `Interview_Presentation_Ian.pptx` 的佈景與版面**
-> 以便日後直接併入原簡報,**不動原檔**)。**9 頁全英文**:封面(fig3-1 平台)/ forward model 2 頁
-> (fig5-1 管線、fig5-10 實機校正)/ algorithm 3 頁(fig4-1 問題、fig4-3 四階段、fig4-7 兩層 Stage 3)/
-> result 3 頁(fig6-14 除眩光、NSTC fig3 recall、fig6-10 三軸取捨)。**敘事鎖定數位電路設計職缺**:
+> 以便日後直接併入原簡報,**不動原檔**)。**10 頁全英文**:封面(fig3-1 平台)/ forward model 2 頁
+> (fig5-1 管線、fig5-10 實機校正)/ algorithm 4 頁(fig4-1 問題、fig4-3 四階段、fig4-7 兩層 Stage 3、
+> fig4-8 有界列掃描=固定延遲)/ result 3 頁(fig6-14 除眩光、NSTC fig3 recall、fig6-10 三軸取捨)。
+> ⚠️ **投影片文字規格(使用者退回過一次)**:字級只能 **28pt(整頁寬條列)/ 24pt(側欄條列)**,
+> **電報式短句、不寫完整句子**;塞不下就**拆頁,不准縮字**。詳細說明一律放繁中 speaker notes。
+> **敘事鎖定數位電路設計職缺**:
 > golden reference model → 無除法/無排序/固定延遲的設計約束 → 131 cycles 固定管線 → 延遲/FLOPs 取捨。
 > 每頁附繁中 speaker notes。圖**全部沿用既有圖**,drawio 的 5 張臨時匯出到 `results/pptx_assets/`(不進版控)。
 > ⚠️ **本機無 LibreOffice**,版面自檢改走 **PowerPoint COM 匯出 PNG**(見生成器註解),
