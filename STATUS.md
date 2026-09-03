@@ -4,7 +4,20 @@
 > **慣例**:`.py` 全英文;`docs/`、`.md`、對話用中文。每模組 `__main__` 有 debug checkpoint → `results/debug/<module>/`。
 > **git**:`C:\Program Files\Git\cmd\git.exe`(shell PATH 沒有,用完整路徑);沿用直接 commit 到 main 的工作流。
 > **PyTorch**:B4 需要。**torch 2.12 在本機 Windows DLL 載入失敗 → 已裝 `torch==2.4.1+cpu`(正常)**。CPU 即可(100 張不用 GPU)。
-> 最後更新:**2026-08-28** — **🟢 校正成效已量化(教授要求),Ch5 補寫段落與 Ch6 除眩光成果圖完成**。
+> 最後更新:**2026-09-04** — **🟢 論文正文已完成。主線轉入對外交付物(求職簡報 / 國科會計畫)。**
+> **(AA) 面試簡報 `master_thesis.pptx` 完成**(生成器 `tools/build_thesis_pptx.py`,輸出到
+> `~/Desktop/academic/研究所申請/實習相關資料/`,**沿用 `Interview_Presentation_Ian.pptx` 的佈景與版面**
+> 以便日後直接併入原簡報,**不動原檔**)。**9 頁全英文**:封面(fig3-1 平台)/ forward model 2 頁
+> (fig5-1 管線、fig5-10 實機校正)/ algorithm 3 頁(fig4-1 問題、fig4-3 四階段、fig4-7 兩層 Stage 3)/
+> result 3 頁(fig6-14 除眩光、NSTC fig3 recall、fig6-10 三軸取捨)。**敘事鎖定數位電路設計職缺**:
+> golden reference model → 無除法/無排序/固定延遲的設計約束 → 131 cycles 固定管線 → 延遲/FLOPs 取捨。
+> 每頁附繁中 speaker notes。圖**全部沿用既有圖**,drawio 的 5 張臨時匯出到 `results/pptx_assets/`(不進版控)。
+> ⚠️ **本機無 LibreOffice**,版面自檢改走 **PowerPoint COM 匯出 PNG**(見生成器註解),
+> 已逐頁目視確認 9 頁無溢出、無文字/圖重疊。
+> **(AB) 國科會計畫 2.3 節與預期成果改寫**(`docs/nstc_2_3_revised.md` + `plots/nstc_fig3_multiscene_recall.py`
+> → `figures/nstc/fig3_multiscene_recall.png`):把 v4 的佔位數字換成 `benchmark.csv` 的真實數字
+> (recall 71–95%、分布級 73.4%、rmse 5.57→3.35、latency 1.31 μs)。此圖同時被面試簡報第 8 頁引用。
+> 之前更新:**2026-08-28** — **🟢 校正成效已量化(教授要求),Ch5 補寫段落與 Ch6 除眩光成果圖完成**。
 > **(Z1) ⭐ 校正成效量化 = `IoU(孿生宣稱像素, 實機宣稱像素)`**(`tools/twin_fidelity_miou.py`、
 > `tools/twin_vs_real_hr_panel.py`;數字寫入 `CALIBRATION_LOG.md` **附錄 B**,`results/` 是 gitignored)。
 > **關鍵觀念修正:參考基準必須是實機,不是幾何真值** —— 實機受眩光影響本就對不齊真值,忠實的孿生
