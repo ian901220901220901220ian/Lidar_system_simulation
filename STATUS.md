@@ -27,6 +27,16 @@
 > **(AB) 國科會計畫 2.3 節與預期成果改寫**(`docs/nstc_2_3_revised.md` + `plots/nstc_fig3_multiscene_recall.py`
 > → `figures/nstc/fig3_multiscene_recall.png`):把 v4 的佔位數字換成 `benchmark.csv` 的真實數字
 > (recall 71–95%、分布級 73.4%、rmse 5.57→3.35、latency 1.31 μs)。此圖同時被面試簡報第 8 頁引用。
+> **(AD) 論文圖檔交付包已產出**(要寄給教授):`tools/collect_thesis_figures.py` →
+> `~/Desktop/碩士論文_圖檔/`(**只複製,不搬移**,repo 原路徑不動)。44 張圖,依論文章節分四個資料夾,
+> 每張附 **PDF(向量)+ PNG**,加可編輯原始檔:draw.io 圖給 `.drawio`、matplotlib 圖給產生它的 `.py`
+> (含 `_共用模組/`),另有 `圖片清單.md` 對照表。
+> ⚠️ **論文圖號 ≠ repo 內部圖號**(對照寫死在腳本裡,是從 docx 的圖說 × 內嵌圖片順序讀出來的,不是猜的):
+> **論文第 2 章 = repo ch2(5 張)+ ch3(2 張)**、**第 3 章 = ch4**、**第 4 章 = ch5**、**第 5 章 = ch6**。
+> 另外發現三件事:① **`fig5-2`(座標系與光線追蹤)論文沒用到**;② **`fig6-14`(除眩光成果圖)也沒進論文**
+> (它是 08-28 才做的);③ **圖 4-9 是實驗場地照片**,repo 沒有來源,由腳本從 docx 內嵌圖抽出。
+> `twin_fidelity_miou.py` / `twin_vs_real_hr_panel.py` 補存 PDF(原本只存 PNG),與其他繪圖腳本一致。
+> ⚠️ 這兩張(論文圖 4-15 / 4-16)仍是**除錯字級**,TODO P0-1b 的「升格成正式圖」並未做,論文就這樣送出了。
 > 之前更新:**2026-08-28** — **🟢 校正成效已量化(教授要求),Ch5 補寫段落與 Ch6 除眩光成果圖完成**。
 > **(Z1) ⭐ 校正成效量化 = `IoU(孿生宣稱像素, 實機宣稱像素)`**(`tools/twin_fidelity_miou.py`、
 > `tools/twin_vs_real_hr_panel.py`;數字寫入 `CALIBRATION_LOG.md` **附錄 B**,`results/` 是 gitignored)。

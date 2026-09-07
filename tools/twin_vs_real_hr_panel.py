@@ -177,6 +177,7 @@ def build():
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     fig.savefig(OUT, dpi=250, facecolor="white")
+    fig.savefig(OUT[:-4] + ".pdf", facecolor="white")  # vector copy for the thesis
     plt.close(fig)
 
     print(f"IoU(twin v1, bench) = {ious['v1']:.3f}")

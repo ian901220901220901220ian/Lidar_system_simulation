@@ -234,6 +234,7 @@ def plot(rows, out=FIG_OUT):
     fig.tight_layout(rect=(0, 0.075, 1, 0.92))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out, dpi=200, facecolor="white")
+    fig.savefig(str(out)[:-4] + ".pdf", facecolor="white")  # vector copy for the thesis
     plt.close(fig)
     return out
 
