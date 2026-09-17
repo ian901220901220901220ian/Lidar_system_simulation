@@ -32,3 +32,6 @@ data_v2_precalib/
 data_preview_v2_precalib/
 colab_v3/training/checkpoints/
 colab_v3/data/
+
+# main.py 的預設輸出目錄(使用者自己跑出來的 histogram)
+out/
